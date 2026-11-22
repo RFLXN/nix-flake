@@ -1,4 +1,7 @@
 {
+  # Lock-screen clock: AM/PM on the same line as hh:mm.
+  clockAmPmBesideTime = true;
+
   lockScreenPasswordField = {
     width = 420;
     height = 56;
@@ -27,19 +30,63 @@
     springBounce = 0;
 
     clockFormat = "12h";
+    # Global: also pads the bar clock's 12-hour hours ("03:04").
+    padHours12Hour = true;
     showSeconds = true;
     clockDateFormat = "yyyy-MM-dd";
-    lockDateFormat = "yyyy-MM-dd";
+    # Shown above the lock-screen clock (lock_clock's showDate below).
+    lockDateFormat = "yyyy年 MM月 dd日";
     weatherEnabled = false;
 
     screenPreferences.wallpaper = [ ];
 
     lockAtStartup = true;
     loginctlLockIntegration = true;
-    lockScreenShowSystemIcons = false;
-    lockScreenShowProfileImage = false;
-    lockScreenShowMediaPlayer = false;
-    lockScreenNotificationMode = 2;
+    # DMS 2.x lays the lock screen out as widgets. Declaring the list replaces
+    # the old lockScreenShow* / lockScreenNotificationMode keys, which DMS only
+    # reads to migrate when this list is absent.
+    lockScreenWidgetInstances =
+      let
+        common = {
+          displayPreferences = [ "all" ];
+          syncPositionAcrossScreens = true;
+        };
+        tint = {
+          colorMode = "default";
+          customColor = "#ffffff";
+        };
+        entry = id: widgetType: enabled: config: {
+          inherit id widgetType enabled;
+          config = common // config;
+        };
+      in
+      [
+        # Digital face: date line, then large hh:mm with AM/PM beside it.
+        (entry "lock_clock" "desktopClock" true (tint // {
+          style = "digital";
+          transparency = 0;
+          weight = 0;
+          twoTone = true;
+          showDate = true;
+          showDigitalSeconds = false;
+          showAnalogNumbers = false;
+          showAnalogSeconds = true;
+          autoPosition = true;
+        }))
+        (entry "lock_date" "lockDate" false (tint // { format = "short"; }))
+        (entry "lock_auth" "lockAuth" true {
+          style = "expressive";
+          profileVisibility = "never";
+          passwordVisibility = "always";
+        })
+        (entry "lock_notifications" "lockNotifications" true { mode = 2; })
+        (entry "lock_status" "lockStatus" false {
+          showMediaPlayer = false;
+          showWeather = true;
+          background = false;
+        })
+        (entry "lock_power" "lockPower" false { shape = "round"; })
+      ];
     lockScreenWallpaperPath = "/home/rflxn/Pictures/main-wallpaper.jpg";
     lockScreenFontFamily = "Pretendard Light";
 

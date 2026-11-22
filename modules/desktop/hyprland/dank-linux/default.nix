@@ -1,5 +1,6 @@
 {
   batteryChargeLimit ? null,
+  clockAmPmBesideTime ? false,
   lockScreenPasswordField ? null,
   package ? null,
   session ? { },
@@ -69,13 +70,74 @@ let
     "#!${pkgs.python3}/bin/python3\n" + builtins.readFile ./battery-charge-limit.py
   );
 
+  # ERE for the password field's background colour line in LockAuthWidget.qml.
+  passwordFieldBackgroundPattern =
+    "return root\\.style === \"expressive\" \\? Theme\\.[A-Za-z]+ : Theme\\.cardSurface;";
+  # sed replacement text: escape the characters sed treats specially.
+  passwordFieldBackgroundReplacement = lib.escape [ "\\" "/" "&" ] (
+    "return Theme.withAlpha(${builtins.toJSON passwordField.backgroundColor}, "
+    + "${toString passwordField.backgroundOpacity});"
+  );
+
+  # Digital clock face (DCommon/Widgets/DClockWidget.qml, also used by the lock
+  # screen clock): show AM/PM to the right of hh:mm instead of on its own line
+  # below. With seconds shown the original layout is kept, since "hh:mm AM:ss"
+  # would read wrong. The edits match upstream text exactly and fail the build
+  # if it changes.
+  sp = n: lib.strings.replicate n " ";
+  clockAmPmEdits = [
+    {
+      # Name the hh:mm colon so the AM/PM text can share its baseline.
+      from = "DigitText {\n${sp 24}text: \":\"";
+      to = "DigitText {\n${sp 24}id: digitalColon\n${sp 24}text: \":\"";
+    }
+    {
+      # Insert AM/PM right after the minutes (before the seconds colon).
+      from = "${sp 20}DigitText {\n${sp 24}visible: root.showDigitalSeconds\n";
+      to = lib.concatStrings [
+        "${sp 20}DigitText {\n"
+        "${sp 24}visible: digitalRoot.hasAmPm && !root.showDigitalSeconds\n"
+        "${sp 24}anchors.baseline: digitalColon.baseline\n"
+        "${sp 24}leftPadding: digitalRoot.smallSize * 0.3\n"
+        "${sp 24}text: root.meridiem\n"
+        "${sp 24}font.pixelSize: digitalRoot.smallSize\n"
+        "${sp 24}color: root.dimColor\n"
+        "${sp 20}}\n\n"
+        "${sp 20}DigitText {\n${sp 24}visible: root.showDigitalSeconds\n"
+      ];
+    }
+    {
+      # The line below the time is then only used together with seconds.
+      from = "visible: digitalRoot.hasAmPm\n";
+      to = "visible: digitalRoot.hasAmPm && root.showDigitalSeconds\n";
+    }
+    {
+      # Size the digits for the lines actually stacked.
+      from = "readonly property real verticalScale: root.showDate && hasAmPm ? 0.55 : (root.showDate || hasAmPm ? 0.65 : 0.8)";
+      to = "readonly property real verticalScale: root.showDate && hasAmPm && root.showDigitalSeconds ? 0.55 : (root.showDate || (hasAmPm && root.showDigitalSeconds) ? 0.65 : 0.8)";
+    }
+  ];
+
+  clockAmPmPatch = ''
+    clockWidget="$out/share/quickshell/dms/DCommon/Widgets/DClockWidget.qml"
+    chmod u+w "$clockWidget"
+    substituteInPlace "$clockWidget" \
+      ${lib.concatMapStringsSep " \\\n  " (
+        edit: "--replace-fail ${lib.escapeShellArg edit.from} ${lib.escapeShellArg edit.to}"
+      ) clockAmPmEdits}
+  '';
+
   dmsPackage =
     assert passwordFieldAssertions;
-    if passwordField == null then
+    assert lib.assertMsg (lib.isBool clockAmPmBesideTime)
+      "hyprland.useDankLinux: clockAmPmBesideTime must be a boolean";
+    if passwordField == null && !clockAmPmBesideTime then
       baseDmsPackage
     else
       baseDmsPackage.overrideAttrs (oldAttrs: {
-        postInstall = (oldAttrs.postInstall or "") + ''
+        postInstall = (oldAttrs.postInstall or "")
+          + lib.optionalString clockAmPmBesideTime clockAmPmPatch
+          + lib.optionalString (passwordField != null) ''
           # DMS 1.7 split authentication out of LockScreenContent.qml.
           lockAuthWidget="$out/share/quickshell/dms/Modules/Lock/Widgets/LockAuthWidget.qml"
           chmod u+w "$lockAuthWidget"
@@ -87,12 +149,20 @@ let
               ${lib.escapeShellArg "Layout.preferredHeight: root.ring ? 0 : ${toString passwordField.height}"} \
             --replace-fail 'radius: root.style === "expressive" ? Theme.cornerRadiusXL : Theme.fullRadius(width, height)' \
               ${lib.escapeShellArg "radius: ${toString passwordField.radius}"} \
-            --replace-fail 'return root.style === "expressive" ? Theme.surfaceContainerHigh : Theme.cardSurface;' \
-              ${lib.escapeShellArg "return Theme.withAlpha(${builtins.toJSON passwordField.backgroundColor}, ${toString passwordField.backgroundOpacity});"} \
             --replace-fail 'border.color: focusRingShown ? Theme.focusRingColor : Theme.outlineMedium' \
               ${lib.escapeShellArg "border.color: passwordField.activeFocus ? ${builtins.toJSON passwordField.focusBorderColor} : ${builtins.toJSON passwordField.borderColor}"} \
             --replace-fail 'visible: !root.dots && !root.ring && !root.minimal' \
               ${lib.escapeShellArg "visible: ${lib.boolToString passwordField.showLockIcon} && !root.dots && !root.ring && !root.minimal"}
+
+          # Upstream keeps renaming the expressive-style fill colour of the
+          # field (surfaceContainerHigh, then chipSurface), so match that line
+          # by shape and still fail loudly unless exactly one line matches.
+          backgroundHits="$(grep -cE ${lib.escapeShellArg passwordFieldBackgroundPattern} "$lockAuthWidget" || true)"
+          if [ "$backgroundHits" != 1 ]; then
+            echo "hyprland.useDankLinux: expected 1 password field background expression in LockAuthWidget.qml, found $backgroundHits" >&2
+            exit 1
+          fi
+          sed -i -E ${lib.escapeShellArg "s/${passwordFieldBackgroundPattern}/${passwordFieldBackgroundReplacement}/"} "$lockAuthWidget"
         '';
       });
 

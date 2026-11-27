@@ -704,6 +704,13 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 - `useKeyd { settings ? {} }`
   Enables `keyd` and assigns `services.keyd.keyboards = settings`.
 
+- `useKeyring { unlockPamServices ? [], enableSeahorse ? false, enableSshAgent ? true }`
+  Enables GNOME Keyring as the Secret Service (`org.freedesktop.secrets`) used by browsers, Electron apps, git credential helpers, and IDEs. The NixOS module already adds `pam_gnome_keyring` to the `login` PAM service, so any service that includes `login` (for example greetd) starts the daemon at login.
+  `unlockPamServices` adds `pam_gnome_keyring` to further PAM services, so that authenticating there with the login password unlocks the login keyring. A service name that does not exist yet is created with the NixOS default rules; for example `"dankshell"` creates `/etc/pam.d/dankshell`, which the DMS lock screen then uses instead of its generated per-user PAM file. A session that starts without a password, such as greetd autologin, leaves the keyring locked until such a service sees the password. A service whose rules only include another service (greetd includes `login`) is not changed by this.
+  `enableSeahorse` installs Seahorse to view and manage keyrings. `enableSshAgent` keeps the GCR SSH agent that comes with gnome-keyring, which sets `SSH_AUTH_SOCK` in the systemd user environment.
+  Keyrings live in `~/.local/share/keyrings` under the persisted `/home`, so no persistence entries are added.
+  Assertion: `unlockPamServices` must be a list of strings.
+
 - `useLibinput {}`
   Enables `libinput`.
 

@@ -12,6 +12,7 @@ in {
   useHomeManager = import ./home-manager;
   useJetbrainsRemote = import ./jetbrains-remote;
   useKeyd = import ./keyd;
+  useKeyring = import ./keyring;
   useLibinput = import ./libinput;
   useLinuxWallpaperengine = import ./linux-wallpaperengine;
   useNginX = nginx.useNginX;

@@ -15,6 +15,12 @@
     (useGpuScreenRecorder { window = "DP-3"; })
     (useHomeManager { backupCommand = "${pkgs.trash-cli}/bin/trash"; })
     (useKeyd { settings = import ./keyd-configs.nix; })
+    (useKeyring {
+      # greetd runs the `login` PAM stack, which starts the daemon at autologin;
+      # the DMS lock screen (dankshell) unlocks it with the login password.
+      unlockPamServices = [ "dankshell" ];
+      enableSeahorse = true;
+    })
     (useRemovableStorageAutoMount {})
     (useRtkit {})
     (useSpotifySoloist { keyFile = "/persist/secrets/spotify-soloist.key"; })

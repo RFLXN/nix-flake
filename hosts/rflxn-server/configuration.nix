@@ -17,6 +17,8 @@
     })
     (useHomeManager { backupCommand = "${pkgs.trash-cli}/bin/trash"; })
     (useJetbrainsRemote { ides = with pkgs.jetbrains; [ webstorm idea ]; })
+    # Password SSH logins unlock the keyring; key logins leave it locked.
+    (useKeyring { unlockPamServices = [ "sshd" ]; })
     (useSsh { allowPasswordLogin = true; })
     (useSamba {
       directories = {

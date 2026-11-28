@@ -96,6 +96,7 @@ This design keeps reusable modules agnostic of host names, makes per-machine dif
 
 - Headless `x86_64-linux` server booting with `systemd-boot` and Btrfs impermanence.
 - Runs Docker, Cloudflare DDNS, OpenSSH, Samba, Deluge, Syncthing, Tailscale, Nginx reverse proxies, JetBrains Remote, and VS Code Server.
+- Keeps an autologin Xfce session on its AMD iGPU through a dummy HDMI plug, where Claude Desktop runs for remote access and computer use. The session is shared over RDP on `127.0.0.1:3389` for SSH tunnels, and Firefox handles web links.
 - Serves as the XivMitm gateway for the desktop and the central Syncthing peer for all hosts.
 - Defined in [`hosts/rflxn-server/configuration.nix`](./hosts/rflxn-server/configuration.nix).
 
@@ -168,6 +169,7 @@ Alongside the common password hash, the server requires the following runtime se
 | `/persist/secrets/ddns.env` | Cloudflare DDNS environment file containing `API_KEY=...` |
 | `/persist/secrets/deluge.auth` | Deluge daemon authentication file |
 | `/persist/secrets/deluge-web.auth` | JSON object containing `pwd_salt` and `pwd_sha1` |
+| `/persist/secrets/rdp.sam` | RDP login (NTLM SAM lines from `winpr-hash -u rflxn -p <password> -f sam`), owned by `rflxn` with mode `0600` |
 
 The XivMitm gateway configuration assumes network interface `enp5s0` and desktop client `192.168.100.101/32`, with IP assignment managed externally.
 

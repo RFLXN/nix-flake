@@ -8,6 +8,7 @@ in {
   useDeluge = import ./deluge;
   useEasyEffects = import ./easyeffects;
   useFlatpak = import ./flatpak;
+  useHeadlessGui = import ./headless-gui;
   useGpuScreenRecorder = import ./gpu-screen-recorder;
   useHomeManager = import ./home-manager;
   useJetbrainsRemote = import ./jetbrains-remote;

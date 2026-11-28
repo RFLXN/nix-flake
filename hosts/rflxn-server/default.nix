@@ -12,6 +12,7 @@
           vscode-server
           codex-cli-nix
           claude-code
+          claude-desktop
           xivmitm-nix;
         inherit (shared) username;
         defaultPersistPath = "/persist";

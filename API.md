@@ -509,8 +509,8 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 - `useClaudeCode {}`
   Applies the `claude-code` overlay, installs Claude Code, and configures its Home Manager module with a runtime `npx` status-line wrapper pinned to a specific `@owloops/claude-powerline` version. Enables `mutableSettings` so `~/.claude/settings.json` remains writable at runtime with declared settings merged in on activation.
 
-- `useClaudeDesktop { withFhs ? true, enableWayland ? false }`
-  Applies the `claude-desktop` flake overlay (`aaddrick/claude-desktop-debian`, repackaged from Anthropic's official Linux `.deb`) and installs Claude Desktop. `withFhs = true` selects `claude-desktop-fhs` (bundling `node`, `uv`, `docker`, and common utilities for MCP servers), whereas `false` installs the plain `claude-desktop` package. `enableWayland = true` exports `CLAUDE_USE_WAYLAND=1` so the client runs natively under Wayland. Application state is stored under `~/.config/Claude` (covered by `/home` persistence).
+- `useClaudeDesktop { withFhs ? true, enableWayland ? false, autostart ? false }`
+  Applies the `claude-desktop` flake overlay (`aaddrick/claude-desktop-debian`, repackaged from Anthropic's official Linux `.deb`) and installs Claude Desktop. `withFhs = true` selects `claude-desktop-fhs` (bundling `node`, `uv`, `docker`, and common utilities for MCP servers), whereas `false` installs the plain `claude-desktop` package. `enableWayland = true` exports `CLAUDE_USE_WAYLAND=1` so the client runs natively under Wayland. Application state is stored under `~/.config/Claude` (covered by `/home` persistence). `autostart = true` adds `/etc/xdg/autostart/claude-desktop.desktop`, so the app starts in every XDG desktop session (for example the `useHeadlessGui` autologin session).
 
 - `useCodex {}`
   Installs the Codex CLI from the `codex-cli-nix` flake input.
@@ -691,6 +691,13 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 - `useFlatpak { persistPath ? null }`
   Enables Flatpak and persists `/var/lib/flatpak`.
 
+- `useHeadlessGui { output ? null, modeline ? "148.50 1920 2008 2052 2200 1080 1084 1089 1125 +hsync +vsync", rdp ? null }`
+  Runs a lightweight X11 desktop on a machine with no monitor: Xorg with Xfce under LightDM, logged in automatically as `username`. It targets apps that must live in a desktop session and be driven remotely, such as Claude Desktop computer use, which injects input through X11 XTEST.
+  `output` names the DRM connector holding a dummy HDMI/DP plug (for example `"HDMI-A-2"`). The module then generates an EDID from `modeline` (1920x1080 at 60 Hz by default) through `hardware.display`, passes it as `drm.edid_firmware`, and forces the connector on with `video=<output>:e`, so the session runs on the real GPU even when the plug reports no EDID or a flaky hot-plug signal. With `output = null` the kernel's own detection is used.
+  Screen blanking and DPMS are disabled in the X server, the Xfce screensaver and power manager are left out, and the `sleep`, `suspend`, `hibernate`, `hybrid-sleep`, and `suspend-then-hibernate` targets are disabled so the unattended session cannot suspend the machine.
+  `rdp = { samFile; port ? 3389; }` adds the `headless-gui-rdp` systemd user service, which runs FreeRDP's shadow server (`freerdp-shadow-cli`) on the existing display `:0` rather than starting a new session. It binds to `127.0.0.1` only, so clients reach it through an SSH tunnel such as `ssh -L 3389:localhost:3389 <host>`. FreeRDP is built without PAM, so clients authenticate with NLA against `samFile`, which must be readable by the user and hold lines produced by `winpr-hash -u <user> -p <password> -f sam`. The service is part of `graphical-session.target`, restarts on failure, and only starts when `samFile` exists.
+  Assertions: `output` must be `null` or a non-empty string; `modeline` must be an XFree86 modeline without its name; `rdp` must be `null` or an attribute set with an absolute `samFile` path; `rdp.port` must be a valid TCP port.
+
 - `useGpuScreenRecorder { window ? "screen", framerate ? 60, replaySeconds ? 300, replayStorage ? "ram", restartReplayOnSave ? false, bitrateMode ? "cbr", bitrate ? 40000, quality ? "high", container ? "mp4", audioSource ? "default_output", makeDateFolders ? false, postSaveScript ? null, outputDir ? null }`
   Enables the NixOS GPU Screen Recorder capability wrapper, configures a replay-buffer systemd user service, and installs the `gsr-save-replay` CLI helper and desktop entry (which signals only the service's main process). `outputDir = null` defaults to `/home/${username}/Videos/replays`. `bitrate` sets the target kbps in `cbr` mode, while `quality` applies to the other bitrate modes.
   Assertions: `framerate` and `bitrate` must be positive integers; `replaySeconds` must be between `2` and `86400`; `replayStorage` must be `"ram"` or `"disk"`; `bitrateMode` must be `"auto"`, `"qp"`, `"vbr"`, or `"cbr"`; and `quality` must be `"medium"`, `"high"`, `"very_high"`, or `"ultra"` whenever `bitrateMode != "cbr"`.
@@ -704,12 +711,13 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 - `useKeyd { settings ? {} }`
   Enables `keyd` and assigns `services.keyd.keyboards = settings`.
 
-- `useKeyring { unlockPamServices ? [], enableSeahorse ? false, enableSshAgent ? true }`
+- `useKeyring { unlockPamServices ? [], enableSeahorse ? false, enableSshAgent ? true, unencryptedLoginKeyring ? false }`
   Enables GNOME Keyring as the Secret Service (`org.freedesktop.secrets`) used by browsers, Electron apps, git credential helpers, and IDEs. The NixOS module already adds `pam_gnome_keyring` to the `login` PAM service, so any service that includes `login` (for example greetd) starts the daemon at login.
   `unlockPamServices` adds `pam_gnome_keyring` to further PAM services, so that authenticating there with the login password unlocks the login keyring. A service name that does not exist yet is created with the NixOS default rules; for example `"dankshell"` creates `/etc/pam.d/dankshell`, which the DMS lock screen then uses instead of its generated per-user PAM file. A session that starts without a password, such as greetd autologin, leaves the keyring locked until such a service sees the password. A service whose rules only include another service (greetd includes `login`) is not changed by this.
   `enableSeahorse` installs Seahorse to view and manage keyrings. `enableSshAgent` keeps the GCR SSH agent that comes with gnome-keyring, which sets `SSH_AUTH_SOCK` in the systemd user environment.
+  `unencryptedLoginKeyring = true` is for unattended autologin sessions: when `~/.local/share/keyrings/login.keyring` does not exist, a Home Manager activation step creates an empty login keyring without a password (and a `default` alias pointing at it if none exists). The keyring is then always unlocked and its secrets are stored in plain text, protected only by file permissions. An existing login keyring is left untouched.
   Keyrings live in `~/.local/share/keyrings` under the persisted `/home`, so no persistence entries are added.
-  Assertion: `unlockPamServices` must be a list of strings.
+  Assertions: `unlockPamServices` must be a list of strings; `unencryptedLoginKeyring` must be a boolean.
 
 - `useLibinput {}`
   Enables `libinput`.

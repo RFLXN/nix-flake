@@ -107,7 +107,14 @@ in
         "--"
         outputPath
       ];
-      ExecStart = utils.escapeSystemdExecArgs ([ (lib.getExe recorder) ] ++ recorderArgs);
+      # The package ships its own gpu-screen-recorder.service, so this unit is
+      # written as a drop-in over it: clear the upstream ExecStart first, or
+      # systemd rejects a simple service with two of them. (Its Environment=
+      # lines stay but are unused, since these arguments are passed directly.)
+      ExecStart = [
+        ""
+        (utils.escapeSystemdExecArgs ([ (lib.getExe recorder) ] ++ recorderArgs))
+      ];
       KillSignal = "SIGINT";
       Restart = "on-failure";
       RestartSec = "5s";

@@ -74,7 +74,12 @@
     (shell.useShell {})
     (shell.useZsh {})
     (useClaudeCode {})
-    (useClaudeDesktop { autostart = true; })
+    # Xfce already makes Chromium pick the keyring; naming it keeps the sign-in
+    # tokens in the `useKeyring` keyring even if the session type changes.
+    (useClaudeDesktop {
+      autostart = true;
+      passwordStore = "gnome-libsecret";
+    })
     (useCodex {})
     (useCommonTools {})
     (useDirenv {})

@@ -30,7 +30,9 @@
     (useAlsaUtils {})
     (useAyugram {})
     (useClaudeCode {})
-    (useClaudeDesktop {})
+    # Hyprland is not a desktop Chromium picks a keyring for, so name it here;
+    # otherwise the sign-in tokens are never saved (see `useKeyring`).
+    (useClaudeDesktop { passwordStore = "gnome-libsecret"; })
     (useCodex {})
     (useCodexAuth {})
     (useCodexDesktop {

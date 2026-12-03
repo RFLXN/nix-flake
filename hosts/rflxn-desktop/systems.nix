@@ -4,6 +4,22 @@
       (useAmdGpu { enableOverdrive = true; })
       (useBluetooth {})
       (useGraphics {})
+      (useOpenRgb {
+        # Everything is off by default; turn LEDs on by hand with `openrgb`
+        # when wanted.
+        devices = [
+          # The memory modules light up by themselves unless told not to.
+          { name = "ENE DRAM"; mode = "off"; }
+          # Zone 0: onboard LEDs and the 12V RGB header.
+          { name = "ROG STRIX B650-A"; mode = "off"; }
+          # Zones 1-3: addressable headers 1-3 (the ARGB hubs). OpenRGB only
+          # sends a mode to zones with a non-zero LED count; the count itself
+          # does not matter for "off", which applies to the whole header.
+          { name = "ROG STRIX B650-A"; zone = 1; size = 1; mode = "off"; }
+          { name = "ROG STRIX B650-A"; zone = 2; size = 1; mode = "off"; }
+          { name = "ROG STRIX B650-A"; zone = 3; size = 1; mode = "off"; }
+        ];
+      })
     ])
     ++ (with modules.system; [
       (boot.useEfiBoot { canTouchEfiVariables = true; })

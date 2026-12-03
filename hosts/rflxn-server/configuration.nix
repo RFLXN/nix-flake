@@ -1,4 +1,4 @@
-{ config, lib, pkgs, username, shared, modules, ... }: {
+{ pkgs, username, shared, modules, ... }: {
   imports = (with modules.services; [
     (useDocker {
       isBtrfs = true;

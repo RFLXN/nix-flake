@@ -1,4 +1,4 @@
-{ modules, shared, ... }: {
+{ modules, shared, username, ... }: {
   imports = with modules.programs; [
     (gaming.useLsfgVk {})
     (gaming.useLutris {})
@@ -70,7 +70,7 @@
     (useSshClient {
       settings.rflxn-server = {
         HostName = "rflxn-server";
-        User = "rflxn";
+        User = username;
         IdentityFile = "~/.ssh/id_ed25519_rflxn_server";
         IdentitiesOnly = true;
       };

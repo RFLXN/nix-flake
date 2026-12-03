@@ -15,7 +15,6 @@ in {
   useKeyd = import ./keyd;
   useKeyring = import ./keyring;
   useLibinput = import ./libinput;
-  useLinuxWallpaperengine = import ./linux-wallpaperengine;
   useNginX = nginx.useNginX;
   useRemovableStorageAutoMount = import ./removable-storage-auto-mount;
   useRtkit = import ./rtkit;

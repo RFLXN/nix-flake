@@ -49,7 +49,7 @@
     lockScreenShowProfileImage = false;
     lockScreenShowMediaPlayer = false;
     lockScreenNotificationMode = 2;
-    lockScreenWallpaperPath = "/home/rflxn/Pictures/main-wallpaper.jpg";
+    lockScreenWallpaperPath = "/home/${username}/Pictures/main-wallpaper.jpg";
     lockScreenFontFamily = "Pretendard Light";
 
     dankLauncherV2Size = "large";

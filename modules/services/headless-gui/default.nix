@@ -26,6 +26,7 @@
 {
   lib,
   pkgs,
+  utils,
   username,
   ...
 }:
@@ -103,7 +104,8 @@ in
     # Without credentials every login would fail; start it once the file exists.
     unitConfig.ConditionPathExists = rdp.samFile;
     serviceConfig = {
-      ExecStart = lib.escapeShellArgs [
+      # systemd parses this line itself (no shell), so use its own escaping.
+      ExecStart = utils.escapeSystemdExecArgs [
         "${pkgs.freerdp}/bin/freerdp-shadow-cli"
         "/bind-address:127.0.0.1"
         "/port:${toString rdpPort}"

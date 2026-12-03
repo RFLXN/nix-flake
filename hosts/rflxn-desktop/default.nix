@@ -6,7 +6,6 @@
       specialArgs = {
         inherit shared modules;
         inherit (inputs)
-          nixpkgs
           impermanence
           home-manager
           lanzaboote

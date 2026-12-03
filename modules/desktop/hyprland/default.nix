@@ -5,7 +5,7 @@ in
   appearance = import ./appearance.nix;
   cursors = import ./cursors;
   keybind = keybinds;
-  keybinds = keybinds;
+  inherit keybinds;
   touchpad = import ./touchpad;
   useDankLinux = import ./dank-linux;
   useDarkMode = import ./dark-mode.nix;

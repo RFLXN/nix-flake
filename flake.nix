@@ -83,7 +83,7 @@
     };
   };
 
-  outputs = inputs@{ self, ... }: let
+  outputs = inputs: let
     # Import module library (not executed, just imported)
     modules = import ./modules;
 

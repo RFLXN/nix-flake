@@ -33,25 +33,16 @@
         runContainer
         ;
     }
-    // lib.optionalAttrs (ranges != null) {
-      inherit ranges;
-    }
-    // lib.optionalAttrs (ffxivDx11Exe != null) {
-      inherit ffxivDx11Exe;
-    }
-    // lib.optionalAttrs (dataDir != null) {
-      inherit dataDir;
-    }
-    // lib.optionalAttrs (listenAddress != null) {
-      inherit listenAddress;
-    }
-    // lib.optionalAttrs (measurePing != null) {
-      inherit measurePing;
-    }
-    // lib.optionalAttrs (webStatistics != null) {
-      inherit webStatistics;
-    }
-    // lib.optionalAttrs (extraMitmArgs != null) {
-      inherit extraMitmArgs;
+    # null leaves the upstream module's own default in place.
+    // lib.filterAttrs (_: value: value != null) {
+      inherit
+        ranges
+        ffxivDx11Exe
+        dataDir
+        listenAddress
+        measurePing
+        webStatistics
+        extraMitmArgs
+        ;
     };
 }

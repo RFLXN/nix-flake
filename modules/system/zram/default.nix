@@ -2,7 +2,6 @@
 { ... }: {
   zramSwap = {
     enable = true;
-    memoryPercent = memoryPercent;
-    priority = priority;
+    inherit memoryPercent priority;
   };
 }

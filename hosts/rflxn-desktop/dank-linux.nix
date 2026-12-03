@@ -1,3 +1,4 @@
+{ username }:
 {
   # Lock-screen clock: AM/PM on the same line as hh:mm.
   clockAmPmBesideTime = true;
@@ -87,7 +88,7 @@
         })
         (entry "lock_power" "lockPower" false { shape = "round"; })
       ];
-    lockScreenWallpaperPath = "/home/rflxn/Pictures/main-wallpaper.jpg";
+    lockScreenWallpaperPath = "/home/${username}/Pictures/main-wallpaper.jpg";
     lockScreenFontFamily = "Pretendard Light";
 
     dankLauncherV2Size = "large";

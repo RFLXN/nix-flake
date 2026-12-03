@@ -90,7 +90,7 @@ modules = {
     useAmdGpu = ...;
     useBluetooth = ...;
     useGraphics = ...;
-    useOpenrazer = ...;
+    useOpenRgb = ...;
   };
 
   programs = {
@@ -198,8 +198,28 @@ modules = {
 - `useGraphics { enable32Bit ? null }`
   Enables `hardware.graphics`. Leaving `enable32Bit = null` enables 32-bit graphics support on `x86_64` only; pass an explicit boolean to override.
 
-- `useOpenrazer {}`
-  Enables OpenRazer and adds the primary user to the `openrazer` group.
+- `useOpenRgb { devices ? [], enableUserAccess ? true, reapplyOnResume ? true, package ? null }`
+  Declaratively sets RGB lighting through OpenRGB. `devices` is applied by the `openrgb-apply` system oneshot at boot and whenever the list changes during `nixos-rebuild switch`; no OpenRGB server keeps running. The oneshot starts OpenRGB, lets it detect the hardware, applies the entries, and exits. Devices that are not listed are left untouched.
+  Each entry has the form:
+
+```nix
+{
+  name = "ENE DRAM";      # required: substring of the device name, case-insensitive
+  mode = "static";        # mode name; per device, not per zone
+  colors = [ "FF0000" ];  # RRGGBB; one per mode colour, or per LED in per-LED modes
+  brightness = 50;        # 0-100, for modes that support it
+  speed = 50;             # 0-100, for modes that support it
+  zone = 1;               # limits `colors` and `size` to one zone
+  size = 30;              # LED count of a resizable zone; requires `zone`
+}
+```
+
+  `name` matches every device whose name contains it (as printed by `openrgb --list-devices`), so one `"ENE DRAM"` entry covers all matching memory modules. At least one of `mode` or `colors` is required. Mode names come from `openrgb --list-detailed` (for example `"off"`, `"static"`, `"breathing"`, `"rainbow"`, `"direct"`). In per-LED modes such as `"direct"`, the last colour fills the remaining LEDs.
+  The OpenRGB CLI exits successfully on most mistakes, so the oneshot also fails when OpenRGB prints an error (unknown device, mode, or zone). Failed runs retry every 10 seconds up to six times, which covers controllers that probe late at boot. Check status via `journalctl -u openrgb-apply`.
+  `reapplyOnResume` restarts the oneshot after waking from suspend or hibernation (through `powerManagement.resumeCommands`), since controllers may fall back to their default effect and a resume from hibernation does not rerun boot-time units.
+  `enableUserAccess` installs OpenRGB and its udev rules so the logged-in user can run the GUI or CLI without root to explore devices and modes; those rules grant that user access to every I2C/SMBus adapter. Changes made there last only until `openrgb-apply` runs again.
+  Loads `i2c-dev`, which DRAM controllers on the chipset SMBus require; the chipset's own SMBus driver (`i2c-piix4` on AMD, `i2c-i801` on Intel) is loaded by the kernel on PCI match. OpenRGB's working files live in `/var/lib/openrgb` and are regenerated from `devices`, so the module adds no persistence entries.
+  Assertions: `devices` must be a list of attribute sets using only the keys above; `name` must have at least two characters and not start with a digit; `colors` must be six-digit hex strings; `brightness` and `speed` must be integers from `0` to `100`; `zone` and `size` must be non-negative integers; and `size` requires `zone`.
 
 ## `modules.desktop`
 
@@ -217,7 +237,6 @@ modules = {
 
 - `xdgPortal.useXdgPortal {}`
   Enables `xdg-desktop-portal` without registering a backend. Because NixOS requires `xdg.portal.extraPortals` to be non-empty, pair this with a backend module such as `useHyprlandPortal`.
-  Note: unlike most modules in this repository, its second stage is a plain attribute set rather than a function, which remains a valid NixOS module.
 
 - `xdgPortal.useHyprlandPortal { useQtTheme ? false, enableGtkFallback ? true }`
   Configures Hyprland as the primary XDG desktop portal backend with an optional GTK fallback (`default = [ "hyprland" "gtk" ]`).
@@ -503,9 +522,6 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 - `useAyugram {}`
   Installs AyuGram Desktop.
 
-- `useBlueman {}`
-  Enables the Blueman D-Bus service while suppressing its default XDG autostart entry.
-
 - `useClaudeCode {}`
   Applies the `claude-code` overlay, installs Claude Code, and configures its Home Manager module with a runtime `npx` status-line wrapper pinned to a specific `@owloops/claude-powerline` version. Enables `mutableSettings` so `~/.claude/settings.json` remains writable at runtime with declared settings merged in on activation.
 
@@ -550,9 +566,6 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 - `useFirefox { enableWidevine ? false }`
   Enables Firefox. When `enableWidevine = true`, applies the `aarch64-widevine` overlay from `specialArgs` and sets `MOZ_GMP_PATH` to `pkgs.widevine-cdm-lacros` (hosts that leave `enableWidevine = false` do not need to pass the `aarch64-widevine` input).
 
-- `useForgeCode { enableZshIntegration ? false }`
-  Installs ForgeCode (`modules/programs/forge-code/pkg.nix`, wrapping the upstream prebuilt release binary), installs companion tools, exports `FORGE_BIN`, and optionally enables Zsh integration. On Home Manager activation, cleans up remnants from upstream's standalone installer (`~/.bashrc` snippets and any non-symlink `~/.local/bin/forge` binary).
-
 - `useGit { name, email }`
   Enables Git and Git LFS in Home Manager, configures the user's commit identity and default branch, and enables the GitHub CLI (`gh`) as the Git credential helper.
 
@@ -590,9 +603,6 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 - `useNixIndex {}`
   Enables `nix-index` in Home Manager with Bash and Zsh integration.
 
-- `useNmApplet {}`
-  Installs `networkmanagerapplet`.
-
 - `useObsidian {}`
   Installs Obsidian.
 
@@ -602,9 +612,6 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 - `usePeaZip {}`
   Installs PeaZip.
 
-- `usePwvucontrol {}`
-  Installs `pwvucontrol`.
-
 - `useShotcut {}`
   Installs Shotcut.
 
@@ -612,16 +619,13 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
   Enables the Home Manager OpenSSH client and writes host blocks to `programs.ssh.settings`. When `enableDefaultConfig = false`, explicitly populates the legacy Home Manager `Host *` defaults; providing a `"*"` key in `settings` replaces that entire default block rather than merging into it.
 
 - `useSpotify {}`
-  Installs the official Spotify client on `x86_64-linux`, or `spotify-qt` paired with `librespot` on `aarch64-linux` (updating `~/.config/spotify-qt.json` in place when present and valid JSON).
+  Installs the official Spotify client on `x86_64-linux`, or `spotify-qt` paired with `librespot` on `aarch64-linux` (updating `~/.config/kraxarn/spotify-qt.json` in place when present and valid JSON).
 
 - `useTauon {}`
   Installs Tauon Music Box.
 
 - `useThunderbird { package ? null }`
   Enables Thunderbird via the NixOS `programs.thunderbird` module.
-
-- `useVesktop {}`
-  Installs Vesktop with Wayland IME flags baked into its desktop entry.
 
 - `useVscode {}`
   Installs VS Code.
@@ -722,10 +726,6 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 - `useLibinput {}`
   Enables `libinput`.
 
-- `useLinuxWallpaperengine { wallpapers, fps ? 60 }`
-  Configures a systemd user service for Linux Wallpaper Engine and installs a `restart-wallpaper` helper script (`wallpapers` takes entries of the form `{ screen = "DP-3"; wallpaper = "2798192282"; }`).
-  Note: this is the standalone systemd-service variant, whereas `modules.desktop.hyprland.wallpaper.useLinuxWallpaperEngine` launches from Hyprland's Lua `hyprland.start` hook.
-
 - `useNginX { upstreams ? {} }`
   Alias for `services.nginx.useNginX`.
 
@@ -783,9 +783,6 @@ The following files are internal implementation details and are not exported und
 
 - `modules/desktop/default-apps/utils.nix`
   Provides the `mkMimeDefaults` and `mkMimeApps` helpers.
-
-- `modules/programs/forge-code/pkg.nix`
-  Package derivation used by `useForgeCode`.
 
 - `modules/services/nginx/vhosts/port-redirect-helper.nix`
   Shared reverse-proxy helper used by the Deluge and Syncthing vhost modules.

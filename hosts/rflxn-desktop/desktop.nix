@@ -1,6 +1,6 @@
 { modules, username, ... }:
 let
-  dankLinux = import ./dank-linux.nix;
+  dankLinux = import ./dank-linux.nix { inherit username; };
 in
 {
   imports = with modules.desktop; [
@@ -108,14 +108,6 @@ in
       kvantumReduceWindowOpacity = 20;
     })
     (qt.useDolphinQtTheme {})
-    /* (hyprland.wallpaper.useHyprpaper {
-      wallpaper = "/home/${username}/Pictures/wallpaper.jpg";
-      wallpapers = [
-        { monitor = "DP-3"; path = "/home/${username}/Pictures/main-wallpaper.jpg"; }
-        { monitor = "HDMI-A-1"; path = "/home/${username}/Pictures/sub-wallpaper.jpg"; }
-      ];
-      monitors = [ "DP-3" "HDMI-A-1" ];
-    }) */
     (useGreetd {
       enableAutoLogin = true;
       autoLoginSession = "uwsm-hyprland";

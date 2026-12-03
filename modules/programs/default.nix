@@ -4,7 +4,6 @@
   shell = import ./shell;
   useAlsaUtils = import ./alsa-utils;
   useAyugram = import ./ayugram;
-  useBlueman = import ./blueman;
   useClaudeCode = import ./claude-code;
   useClaudeDesktop = import ./claude-desktop;
   useCodex = import ./codex;
@@ -20,7 +19,6 @@
   useEquibop = import ./equibop;
   useFastfetch = import ./fastfetch;
   useFirefox = import ./firefox;
-  useForgeCode = import ./forge-code;
   useGit = import ./git;
   useGptOauthServer = import ./gpt-oauth-server;
   useHaruna = import ./haruna;
@@ -33,17 +31,14 @@
   useLibreOffice = import ./libre-office;
   useMoonlight = import ./moonlight;
   useNixIndex = import ./nix-index;
-  useNmApplet = import ./nm-applet;
   useObsidian = import ./obsidian;
   useObsStudio = import ./obs-studio;
   usePeaZip = import ./peazip;
-  usePwvucontrol = import ./pwvucontrol;
   useShotcut = import ./shotcut;
   useSshClient = import ./ssh-client;
   useSpotify = import ./spotify;
   useTauon = import ./tauon;
   useThunderbird = import ./thunderbird;
-  useVesktop = import ./vesktop;
   useVim = import ./vim;
   useVscode = import ./vscode;
   useWaylandUtils = import ./wayland-utils;

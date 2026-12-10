@@ -36,6 +36,7 @@
       };
     })
     (nginx.useNginX {})
+    (nginx.vhosts.useDcbot {})
     (nginx.vhosts.useDeluge {})
     (nginx.vhosts.useSyncthing {})
     (useDeluge {

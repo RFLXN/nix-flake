@@ -49,6 +49,7 @@
         rootHashedPasswordFile = "/persist/secrets/rflxn.hashedPassword";
       })
       (useNetworkManager { useWifi = true; })
+      (useSuspendUsbOnShutdown {})
       (useZram {})
       (useNtSync {})
     ]);

@@ -184,6 +184,12 @@ modules = {
 - `useNtSync {}`
   Loads the `ntsync` kernel module at boot (`boot.kernelModules`) for Wine/Proton NT synchronization primitives.
 
+- `useSuspendUsbOnShutdown { exclude ? [], timeout ? 5 }`
+  Puts every USB device into USB suspend when the machine powers off, as Windows does, so devices kept on 5 V standby power turn off their LEDs and USB DACs enter standby (charging over VBUS continues). Linux otherwise only halts the xHCI controllers, leaving devices in their working state through S5.
+  Runs as the `ExecStop` of the `suspend-usb-on-shutdown` oneshot, ordered (without default dependencies) before `user.slice` and `systemd-user-sessions.service` so it stops after every user manager, session (compositor, PipeWire), and display manager has exited. It acts only while `poweroff.target` or `halt.target` is queued, leaving devices alone on reboot. It sets each device's `power/autosuspend_delay_ms` to 0 and `power/control` to `auto`, then waits up to `timeout` seconds for them to report `suspended` and logs any that stay awake.
+  `exclude` lists lowercase `"vendor:product"` IDs (as printed by `lsusb`) to leave awake.
+  Assertions: `exclude` must contain only such IDs, and `timeout` must be a positive integer.
+
 - `useZram { memoryPercent ? 25, priority ? 10 }`
   Enables zram swap with the specified memory percentage and swap priority.
 
@@ -648,6 +654,9 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 
 #### `modules.services.nginx.vhosts`
 
+- `services.nginx.vhosts.useDcbot { path ? "/gal", port ? 28417 }`
+  Proxies the dcbot web dashboard (listening on `127.0.0.1:port`) under `path`. The dashboard must be built for the same path (`DCBOT_WEB_BASE`).
+
 - `services.nginx.vhosts.useDeluge { port ? 8112 }`
   Proxies the Deluge Web UI under `/torrent`.
 
@@ -785,7 +794,7 @@ The following files are internal implementation details and are not exported und
   Provides the `mkMimeDefaults` and `mkMimeApps` helpers.
 
 - `modules/services/nginx/vhosts/port-redirect-helper.nix`
-  Shared reverse-proxy helper used by the Deluge and Syncthing vhost modules.
+  Shared reverse-proxy helper used by the dcbot, Deluge and Syncthing vhost modules.
 
 - `modules/desktop/qt/theme/matcha-kdeglobals.nix`
   `kdeglobals` color-scheme data written by `qt.theme.useMatcha`.

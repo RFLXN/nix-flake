@@ -1,10 +1,14 @@
 { wallpapers, fps ? 60 }:
-{ hyprLua, pkgs, lib, username, ... }:
+{ config, hyprLua, pkgs, lib, username, ... }:
 let
   wallpaperArgs = lib.concatMapStringsSep " " (
     w: "--screen-root ${lib.escapeShellArg w.screen} --bg ${lib.escapeShellArg w.wallpaper}"
   ) wallpapers;
-  wallpaperCommand = "${pkgs.coreutils}/bin/env SDL_AUDIODRIVER=dummy SDL_AUDIO_DRIVER=dummy ${pkgs.linux-wallpaperengine}/bin/linux-wallpaperengine --fps ${toString fps} --silent ${wallpaperArgs}";
+  engineCommand = "${pkgs.coreutils}/bin/env SDL_AUDIODRIVER=dummy SDL_AUDIO_DRIVER=dummy ${pkgs.linux-wallpaperengine}/bin/linux-wallpaperengine --fps ${toString fps} --silent ${wallpaperArgs}";
+  # Started through uwsm so that it gets a scope of its own instead of living
+  # in the compositor's unit. The command starts with `env`, so the scope is
+  # named explicitly.
+  wallpaperCommand = "${lib.getExe config.programs.uwsm.package} app -s b -a linux-wallpaperengine -- ${engineCommand}";
 
   restart-wallpaper = pkgs.writeShellScriptBin "restart-wallpaper" ''
     # The kernel truncates process names to 15 characters, so -x has to match

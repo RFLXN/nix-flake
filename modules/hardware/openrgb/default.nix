@@ -33,11 +33,18 @@
 #
 # The oneshot keeps OpenRGB's configuration and logs in /var/lib/openrgb. All
 # of it is regenerated from `devices`, so nothing is persisted.
+#
+# `waitForHidDevices` lists USB HID controllers as "vvvv:pppp" (lowercase hex,
+# as printed by `lsusb`). The oneshot then waits, for 15 s at most, until each
+# of them has a hidraw node before it starts OpenRGB. Use it for a controller
+# that the USB bus enumerates late; without it the first run fails and the unit
+# is retried 10 s later.
 {
   devices ? [ ],
   enableUserAccess ? true,
   reapplyOnResume ? true,
   package ? null,
+  waitForHidDevices ? [ ],
 }:
 {
   lib,
@@ -127,6 +134,32 @@ let
   '';
 
   hasDevices = validDevices && devices != [ ];
+
+  validUsbId = id: lib.isString id && builtins.match "[0-9a-f]{4}:[0-9a-f]{4}" id != null;
+  validWaitList = lib.isList waitForHidDevices && lib.all validUsbId waitForHidDevices;
+
+  # A USB HID device shows up in its hidraw node's uevent as
+  # HID_ID=0003:0000VVVV:0000PPPP.
+  hidIdLine =
+    id:
+    let
+      parts = map lib.toUpper (lib.splitString ":" id);
+    in
+    "HID_ID=0003:0000${lib.elemAt parts 0}:0000${lib.elemAt parts 1}";
+
+  waitScript = pkgs.writeShellScript "openrgb-wait-for-hid" ''
+    # Give up after 15 s: OpenRGB then reports what is still missing, and the
+    # unit's own retry takes over.
+    for _ in $(${lib.getExe' pkgs.coreutils "seq"} 150); do
+      missing=0
+      for line in ${lib.escapeShellArgs (map hidIdLine waitForHidDevices)}; do
+        ${lib.getExe pkgs.gnugrep} -qsF -- "$line" /sys/class/hidraw/*/device/uevent || missing=1
+      done
+      [ "$missing" -eq 0 ] && exit 0
+      ${lib.getExe' pkgs.coreutils "sleep"} 0.1
+    done
+    exit 0
+  '';
 in
 {
   assertions = [
@@ -143,6 +176,13 @@ in
     {
       assertion = lib.isBool enableUserAccess && lib.isBool reapplyOnResume;
       message = "hardware.useOpenRgb: enableUserAccess and reapplyOnResume must be booleans.";
+    }
+    {
+      assertion = validWaitList;
+      message = ''
+        hardware.useOpenRgb: waitForHidDevices must be a list of USB IDs of the
+        form "vvvv:pppp" in lowercase hex, for example "0b05:19af".
+      '';
     }
   ];
 
@@ -173,6 +213,9 @@ in
       ExecStart = "${applyScript}";
       Restart = "on-failure";
       RestartSec = 10;
+    }
+    // lib.optionalAttrs (validWaitList && waitForHidDevices != [ ]) {
+      ExecStartPre = "${waitScript}";
     };
   };
 

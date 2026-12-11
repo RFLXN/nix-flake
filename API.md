@@ -41,8 +41,6 @@ Modules requiring flake inputs in `specialArgs`:
 | `modules.system.boot.grub.theme.useDistroTheme` | `distro-grub-themes` |
 | `modules.system.useImpermanence` | `impermanence` |
 | `modules.desktop.hyprland.useDankLinux` | `dank-material-shell` |
-| `modules.desktop.hyprland.useHyprland` | optional `hyprland` input (read from `specialArgs`); falls back to `pkgs.hyprland` |
-| `modules.desktop.hyprland.useHyprshell` | optional `hyprshell` input; falls back to `pkgs.hyprshell` |
 | `modules.programs.useClaudeCode` | `claude-code` |
 | `modules.programs.useClaudeDesktop` | `claude-desktop` |
 | `modules.programs.useAntigravity` | `antigravity-nix` |
@@ -64,7 +62,6 @@ modules = {
     gtk.theme = { ... };
     hyprland = {
       cursors = { ... };
-      keybind = { ... }; # alias of keybinds
       keybinds = { ... };
       touchpad = {
         gestures = { ... };
@@ -95,7 +92,6 @@ modules = {
 
   programs = {
     gaming = { ... };
-    jetbrains = { ... };
     shell = { ... };
     ...
   };
@@ -164,7 +160,7 @@ modules = {
   Installs and configures the repository's default Latin, Korean, and Japanese fonts, including custom `fontconfig` language priority rules.
 
 - `useFcitx5 {}`
-  Enables `fcitx5` with the GTK, Hangul, and Mozc addons.
+  Enables `fcitx5` with the GTK, Hangul, and Mozc addons, and exports the input method variables for SDL, Qt, and XIM clients (`SDL_IM_MODULE` and `QT_IM_MODULE` as session variables, `XMODIFIERS`). `fcitx5` itself is started by its XDG autostart entry, which a UWSM-managed session runs.
 
 - `useFirewall { trustedInterfaces ? [] }`
   Enables the NixOS stateful firewall and trusts all incoming traffic on the specified interfaces.
@@ -204,7 +200,7 @@ modules = {
 - `useGraphics { enable32Bit ? null }`
   Enables `hardware.graphics`. Leaving `enable32Bit = null` enables 32-bit graphics support on `x86_64` only; pass an explicit boolean to override.
 
-- `useOpenRgb { devices ? [], enableUserAccess ? true, reapplyOnResume ? true, package ? null }`
+- `useOpenRgb { devices ? [], enableUserAccess ? true, reapplyOnResume ? true, package ? null, waitForHidDevices ? [] }`
   Declaratively sets RGB lighting through OpenRGB. `devices` is applied by the `openrgb-apply` system oneshot at boot and whenever the list changes during `nixos-rebuild switch`; no OpenRGB server keeps running. The oneshot starts OpenRGB, lets it detect the hardware, applies the entries, and exits. Devices that are not listed are left untouched.
   Each entry has the form:
 
@@ -222,6 +218,7 @@ modules = {
 
   `name` matches every device whose name contains it (as printed by `openrgb --list-devices`), so one `"ENE DRAM"` entry covers all matching memory modules. At least one of `mode` or `colors` is required. Mode names come from `openrgb --list-detailed` (for example `"off"`, `"static"`, `"breathing"`, `"rainbow"`, `"direct"`). In per-LED modes such as `"direct"`, the last colour fills the remaining LEDs.
   The OpenRGB CLI exits successfully on most mistakes, so the oneshot also fails when OpenRGB prints an error (unknown device, mode, or zone). Failed runs retry every 10 seconds up to six times, which covers controllers that probe late at boot. Check status via `journalctl -u openrgb-apply`.
+  `waitForHidDevices` lists USB HID controllers as `"vvvv:pppp"` (lowercase hex, as printed by `lsusb`). The oneshot waits for up to 15 seconds until each of them has a `hidraw` node before it starts OpenRGB, which avoids a failed first run and the 10-second retry for a controller that the USB bus enumerates late. Entries in any other form are rejected by an assertion.
   `reapplyOnResume` restarts the oneshot after waking from suspend or hibernation (through `powerManagement.resumeCommands`), since controllers may fall back to their default effect and a resume from hibernation does not rerun boot-time units.
   `enableUserAccess` installs OpenRGB and its udev rules so the logged-in user can run the GUI or CLI without root to explore devices and modes; those rules grant that user access to every I2C/SMBus adapter. Changes made there last only until `openrgb-apply` runs again.
   Loads `i2c-dev`, which DRAM controllers on the chipset SMBus require; the chipset's own SMBus driver (`i2c-piix4` on AMD, `i2c-i801` on Intel) is loaded by the kernel on PCI match. OpenRGB's working files live in `/var/lib/openrgb` and are regenerated from `devices`, so the module adds no persistence entries.
@@ -231,11 +228,12 @@ modules = {
 
 ### Top-level exports
 
-- `useGreetd { enableRegreet ? false, regreetCompositor ? "hyprland", regreetPrimaryMonitor ? null, enableAutoLogin ? false, autoLoginSession ? "uwsm-hyprland", enableSilentSession ? enableAutoLogin }`
+- `useGreetd { enableRegreet ? false, regreetCompositor ? "hyprland", regreetPrimaryMonitor ? null, enableAutoLogin ? false, autoLoginSession ? "uwsm-hyprland", enableSilentSession ? enableAutoLogin, waitForBootJobs ? true }`
   Configures `greetd` for either Regreet or automatic login. If both are enabled, autologin takes precedence and Regreet is bypassed, leaving `regreetCompositor` and `regreetPrimaryMonitor` unused.
   Autologin intentionally skips a greeter so the desktop shell's own lock screen (such as DMS with `lockAtStartup`) serves as the initial authentication prompt. Because the autologin command is wired to both `initial_session` and `default_session` with `services.greetd.restart` enabled, logging out or restarting `greetd` immediately starts a new session.
   Note that the first login after boot (`initial_session`) runs as a standard `logind` user session and supports `logind` lock integration (`loginctl lock-session`, lid-close locking, and shell lock hooks). Subsequent logins after a logout run through `default_session`, which `greetd` registers under the `greeter` session class and therefore cannot be locked via `logind` until the next reboot.
   `autoLoginSession` accepts `"uwsm-hyprland"`, `"hyprland"`, or a custom session command string. `enableSilentSession` wraps the built-in `"uwsm-hyprland"` and `"hyprland"` commands to clear the TTY and route output to the systemd journal via `systemd-cat`; custom session strings and Regreet are not wrapped.
+  `waitForBootJobs = false` changes the `greetd` unit from `Type=idle` to `Type=simple`, so the session starts as soon as `greetd`'s own dependencies are ready instead of waiting (for up to 5 seconds) until every other boot job has been dispatched. The built-in `"uwsm-hyprland"` session then also passes `-g -1` to `uwsm start`, which otherwise holds the compositor back until the system reaches `graphical.target` (for up to 60 seconds); the `"hyprland"` session and custom session strings are not changed. Leave it enabled on hosts whose session depends on something that may still be coming up at that point, such as a GPU driver that is not loaded in the initrd.
   `regreetCompositor` accepts `"hyprland"`, `"cage"`, or a custom compositor command. The `"hyprland"` option launches `Hyprland -c /etc/greetd/hyprland.lua` (generated as Lua) and expects Hyprland to be installed by another module. `regreetPrimaryMonitor` (e.g., `{ name = "DP-3"; res = "1920x1080@200"; }`) applies only when `regreetCompositor = "hyprland"` and disables all other outputs while the greeter is active.
   Assertion: at least one of `enableRegreet` or `enableAutoLogin` must be true.
 
@@ -332,10 +330,10 @@ modules = {
   Enables Hypridle with listeners for turning off displays (DPMS), locking the session, and suspending the system.
 
 - `hyprland.useHyprland { enableXWayland ? true, monitors ? null, workspaces ? null, followMouse ? 1, pointerSpeed ? 0, enableMouseAcceleration ? false, disableHardwareCursors ? false, noCursorWarps ? true }`
-  Enables Hyprland and UWSM, generates `hyprland.lua` via Home Manager, exports Wayland and IME session variables, launches `fcitx5`, and configures monitors, workspaces, input, and cursors.
+  Enables Hyprland and UWSM, generates `hyprland.lua` via Home Manager, exports Wayland session variables, and configures monitors, workspaces, input, and cursors. Input method setup is left to `system.useFcitx5`.
   `monitors` takes a list of `hl.monitor` attribute sets (e.g., `{ output = "DP-3"; mode = "1920x1080@200"; position = "0x0"; scale = 1; }`).
   `workspaces` takes a list of `hl.workspace_rule` attribute sets (e.g., `{ workspace = "1"; monitor = "DP-3"; default = true; persistent = true; layout = "master"; }`).
-  Uses the `hyprland` flake input and its matching portal when present in `specialArgs`, and sets `services.xserver.enable = enableXWayland` (enabled by default).
+  Sets `services.xserver.enable = enableXWayland` (enabled by default).
   Injects the `hyprLua` helper (`modules/desktop/hyprland/lua-helpers.nix`) into `_module.args` for companion modules.
 
 - `hyprland.useHyprlock {}`
@@ -345,7 +343,7 @@ modules = {
   Enables `hyprpolkitagent`.
 
 - `hyprland.useHyprshell { modifier ? "alt" }`
-  Enables Hyprshell, starts `hyprshell run`, and configures the window switcher (using the `hyprshell` flake input when present in `specialArgs`).
+  Enables Hyprshell, starts `hyprshell run` from Hyprland's `hyprland.start` event, and configures the window switcher. The daemon is launched through `uwsm app`, so it runs in a scope of its own under `background-graphical.slice` rather than in the compositor's unit.
 
 - `hyprland.useTrayBridge {}`
   Enables `snixembed`.
@@ -390,7 +388,7 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
   Binds region screenshot capture to `<key>` and active-window capture to `Alt+<key>` (defaulting to `Print` and `Alt+Print`). Captures are copied directly to the clipboard without saving files to disk. Note that `key` takes a bare key name here; the module supplies the modifiers.
 
 - `hyprland.keybinds.useMediaFunctions { enableMicMute ? true, enableStop ? true, maxVolume ? "1.0", playerctlPackage ? null, sink ? "@DEFAULT_AUDIO_SINK@", source ? "@DEFAULT_AUDIO_SOURCE@", volumeStep ? "5%", wireplumberPackage ? null }`
-  Binds standard media and volume keys using `wpctl` and `playerctl`. Also aliased under `hyprland.keybind.useMediaFunctions`.
+  Binds standard media and volume keys using `wpctl` and `playerctl`.
 
 - `hyprland.keybinds.useToggleMonitorSetup { settings ? [] }`
   Generates a monitor-toggle helper script for each entry in `settings`, adds the scripts to `home.packages`, and binds each to its configured key (`"SUPER SHIFT, P"` by default).
@@ -426,7 +424,7 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
   Assertion: the provided arguments must resolve to at least one wallpaper assignment.
 
 - `hyprland.wallpaper.useLinuxWallpaperEngine { wallpapers, fps ? 60 }`
-  Starts Linux Wallpaper Engine from Hyprland's Lua `hyprland.start` event and installs a restart helper script. Uses SDL's dummy audio driver in silent mode so muted wallpapers do not occupy a PipeWire sink.
+  Starts Linux Wallpaper Engine from Hyprland's Lua `hyprland.start` event and installs a restart helper script. Both launch it through `uwsm app`, so it runs in a scope of its own under `background-graphical.slice` rather than in the compositor's unit. Uses SDL's dummy audio driver in silent mode so muted wallpapers do not occupy a PipeWire sink.
   `wallpapers` takes a non-empty list of `{ screen = "DP-3"; wallpaper = "2798192282"; }` entries.
   Assertion: `wallpapers` must not be empty.
 
@@ -493,21 +491,10 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
   Installs a `mopimopi` launcher and desktop entry that opens the MopiMopi overlay in Chromium app mode.
 
 - `programs.gaming.ffxiv.useXivMitmClientRoutes { gateway, interface, ranges ? null }`
-  Wraps `xivmitm-nix.nixosModules.client` to route FFXIV client traffic through the specified `gateway` and network `interface`.
+  Wraps `xivmitm-nix.nixosModules.client` to route FFXIV client traffic through the specified `gateway` and network `interface`. The route unit first waits, for up to 30 seconds, until `interface` has an IPv4 address: `network-online.target` can be reached before the link is up, and the routes cannot be added without an address.
 
 - `programs.gaming.ffxiv.useXivMitmGateway { listenPort ? 10514, incomingInterface ? null, outgoingInterface ? incomingInterface, clientCidr ? null, portRange ? "1024:65535", ranges ? null, manageDocker ? false, runContainer ? false, ffxivDx11Exe ? null, dataDir ? null, listenAddress ? null, measurePing ? null, webStatistics ? null, extraMitmArgs ? null }`
   Wraps `xivmitm-nix.nixosModules.server` to configure server-side sysctls and `iptables` routing for XivMitmLatencyMitigator. Non-null optional arguments are forwarded to the upstream module, while Docker container management remains disabled by default in favor of manual Compose deployments.
-
-### `modules.programs.jetbrains`
-
-- `programs.jetbrains.useIntellij { enableZshAlias ? false }`
-  Installs IntelliJ IDEA and optionally defines an `idea()` Zsh function that launches the IDE in the background.
-
-- `programs.jetbrains.usePycharm { enableZshAlias ? false }`
-  Installs PyCharm (`pkgs.jetbrains.pycharm`) and optionally defines a `pycharm()` Zsh launcher function.
-
-- `programs.jetbrains.useWebstorm { enableZshAlias ? false }`
-  Installs WebStorm and optionally defines a `webstorm()` Zsh launcher function.
 
 ### `modules.programs.shell`
 
@@ -688,8 +675,9 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 ### Other `modules.services` exports
 
 - `useDocker { isBtrfs ? false, isRootless ? false, containersAsService ? {}, persistPath ? null }`
-  Enables the system Docker daemon on boot, optionally selects the `btrfs` storage driver, forwards `containersAsService` to `virtualisation.oci-containers.containers` (using the Docker backend), and persists `/var/lib/docker`.
-  When `isRootless = false`, adds the primary user to the `docker` group. When `isRootless = true`, enables rootless Docker alongside the system daemon and exports `DOCKER_HOST` for the user (system daemon state remains in `/var/lib/docker`, while rootless state lives under the user's home directory).
+  With `isRootless = false`, enables the system Docker daemon on boot, optionally selects the `btrfs` storage driver, forwards `containersAsService` to `virtualisation.oci-containers.containers` (using the Docker backend), persists `/var/lib/docker`, and adds the primary user to the `docker` group.
+  With `isRootless = true`, enables rootless Docker instead of the system daemon and exports `DOCKER_HOST` for the user. The system service is not started and `/var/lib/docker` is not persisted; rootless state lives under the user's home directory, and `isBtrfs` has no effect. The kernel modules that NixOS loads for the system daemon (`bridge`, `veth`, `br_netfilter`, `xt_nat`) are still loaded, because a rootless daemon cannot load them itself.
+  Assertion: `containersAsService` needs the system daemon and cannot be combined with `isRootless = true`.
 
 - `useDeluge { authFile ? null, downloadDir ? null, webAuthFile ? null, webHost ? "0.0.0.0", webPort ? 8112, allowRemote ? false, persistPath ? null }`
   Enables `deluged` and `delugeweb` in non-declarative mode under the primary user and group, leaves the firewall closed, and persists `/var/lib/deluge`. `downloadDir = null` defaults to `/home/${username}/data/torrents`.
@@ -718,9 +706,6 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 - `useHomeManager { stateVersion ? "25.11", backupCommand ? null }`
   Imports the Home Manager NixOS module, enables `useGlobalPkgs`, `useUserPackages`, and `programs.home-manager`, and configures file-backup handling.
 
-- `useJetbrainsRemote { ides ? [] }`
-  Enables the Home Manager JetBrains Remote module with the specified `ides` list.
-
 - `useKeyd { settings ? {} }`
   Enables `keyd` and assigns `services.keyd.keyboards = settings`.
 
@@ -734,9 +719,6 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 
 - `useLibinput {}`
   Enables `libinput`.
-
-- `useNginX { upstreams ? {} }`
-  Alias for `services.nginx.useNginX`.
 
 - `useRemovableStorageAutoMount { mountOnMedia ? false, notify ? true, tray ? "auto" }`
   Enables `udisks2` and the Home Manager `udiskie` user service for automatic removable-media mounting. Mounts under `/run/media/$USER` by default, or under `/media` when `mountOnMedia = true`.
@@ -799,6 +781,9 @@ The following files are internal implementation details and are not exported und
 - `modules/desktop/qt/theme/matcha-kdeglobals.nix`
   `kdeglobals` color-scheme data written by `qt.theme.useMatcha`.
 
+- `modules/desktop/qt/theme/kvantum.nix`
+  Pieces shared by `qt.theme.useMatcha` and `qt.theme.useRosePine`: the install-phase fragment that sets the Kvantum window effect keys, the `home.file` entries that select a theme, and the `kvantumReduceWindowOpacity` assertion.
+
 - `modules/programs/gaming/ffxiv/chromium-webapp.nix`
   Helper that builds a Chromium `--app` launcher with an isolated profile directory and desktop entry (used by `useCactbot` and `useMopiMopi`).
 
@@ -813,8 +798,6 @@ Non-Nix assets read by their neighboring modules are also internal: `dank-linux/
 ## Current API Constraints
 
 - `services.useSyncthing.persistPath` only takes effect when `serviceLevel = "system"`.
-- `services.useNginX` and `services.nginx.useNginX` alias the same module.
-- `hyprland.keybind` and `hyprland.keybinds` alias the same namespace.
 - `hyprland.useHyprlock`, `hyprland.useHyprshell`, all `hyprland.keybinds.*` modules, `hyprland.wallpaper.useLinuxWallpaperEngine`, and `hyprland.windowRules.useHidden` require `hyprland.useHyprland` in the same host.
 - `hyprland.keybinds.useDankLinuxLauncher` with `package = null` requires `hyprland.useDankLinux`.
 - `services.useDeluge.webHost` only takes effect when `webAuthFile` is set.

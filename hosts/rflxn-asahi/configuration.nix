@@ -115,8 +115,6 @@ in
 
     # Programs
     (with modules.programs; [
-      (jetbrains.useIntellij { enableZshAlias = true; })
-      (jetbrains.useWebstorm { enableZshAlias = true; })
       (shell.useShell {})
       (shell.useZsh {})
       (useClaudeCode {})

@@ -7,6 +7,8 @@
 }:
 { lib, pkgs, username, ... }:
 let
+  kvantum = import ./kvantum.nix { inherit lib; };
+
   kvantumThemes = {
     light = "Matcha-sea";
     dark = "Matcha-sea-dark";
@@ -29,10 +31,6 @@ let
     QT_QPA_PLATFORMTHEME = "qt6ct";
     QT_STYLE_OVERRIDE = "kvantum";
   };
-
-  translucentValue = if kvantumTranslucentWindows then "true" else "false";
-  blurringValue = if kvantumBlurring then "true" else "false";
-  popupBlurringValue = if kvantumPopupBlurring then "true" else "false";
 
   matchaKde = pkgs.stdenvNoCC.mkDerivation {
     pname = "matcha-kde";
@@ -67,15 +65,12 @@ let
       cp -R sddm/Matcha "$out/share/sddm/themes/"
       cp -R wallpaper/*.jpg "$out/share/wallpapers/Matcha/"
 
-      find "$out/share/Kvantum" -type f -name '*.kvconfig' | while read -r cfg; do
-        sed -i -E \
-          -e "s/^translucent_windows=.*/translucent_windows=${translucentValue}/" \
-          -e "s/^blurring=.*/blurring=${blurringValue}/" \
-          -e "s/^popup_blurring=.*/popup_blurring=${popupBlurringValue}/" \
-          -e "s/^reduce_window_opacity=.*/reduce_window_opacity=${toString kvantumReduceWindowOpacity}/" \
-          "$cfg"
-      done
-
+      ${kvantum.patchKvconfigs {
+        translucentWindows = kvantumTranslucentWindows;
+        blurring = kvantumBlurring;
+        popupBlurring = kvantumPopupBlurring;
+        reduceWindowOpacity = kvantumReduceWindowOpacity;
+      }}
       runHook postInstall
     '';
 
@@ -96,10 +91,7 @@ let
 in
 {
   assertions = [
-    {
-      assertion = kvantumReduceWindowOpacity >= 0 && kvantumReduceWindowOpacity <= 100;
-      message = "qt.theme.useMatcha: kvantumReduceWindowOpacity must be between 0 and 100.";
-    }
+    (kvantum.opacityAssertion "qt.theme.useMatcha" kvantumReduceWindowOpacity)
   ];
 
   environment.sessionVariables = qtSessionVariables;
@@ -123,16 +115,6 @@ in
       kde.settings.kdeglobals = kdeglobalsColorSchemes.${color};
     };
 
-    home.file = {
-      ".config/Kvantum/kvantum.kvconfig".text = ''
-        [General]
-        theme=${kvantumTheme}
-      '';
-
-      ".config/Kvantum/${kvantumTheme}" = {
-        source = "${matchaKde}/share/Kvantum/${kvantumTheme}";
-        recursive = true;
-      };
-    };
+    home.file = kvantum.themeFiles kvantumTheme "${matchaKde}/share/Kvantum/${kvantumTheme}";
   };
 }

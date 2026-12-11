@@ -8,13 +8,9 @@
   disableHardwareCursors ? false,
   noCursorWarps ? true
 }:
-{ pkgs, lib, username, ... }@args:
+{ lib, username, ... }:
 let
   hyprLua = import ./lua-helpers.nix { inherit lib; };
-  system = pkgs.stdenv.hostPlatform.system;
-  hyprlandInput = args.hyprland or null;
-  useHyprlandGit = hyprlandInput != null;
-  hyprlandPackages = if useHyprlandGit then hyprlandInput.packages.${system} else null;
 in
 {
   _module.args.hyprLua = hyprLua;
@@ -35,9 +31,6 @@ in
     enable = true;
     withUWSM = true;
     xwayland.enable = enableXWayland;
-  } // lib.optionalAttrs useHyprlandGit {
-    package = hyprlandPackages.hyprland;
-    portalPackage = hyprlandPackages.xdg-desktop-portal-hyprland;
   };
 
   environment.sessionVariables = {
@@ -49,11 +42,7 @@ in
     QT_WAYLAND_DISABLE_WINDOWDECORATION = "1";
     GDK_BACKEND = "wayland,x11";
     MOZ_ENABLE_WAYLAND = "1";
-    SDL_IM_MODULE = "fcitx";
-    QT_IM_MODULE = "fcitx";
   };
-
-  environment.variables.XMODIFIERS = "@im=fcitx";
 
   services.xserver.enable = enableXWayland;
 
@@ -66,8 +55,6 @@ in
     xwayland.enable = enableXWayland;
 
     settings = {
-      on = [ (hyprLua.onStart [ "fcitx5 -d" ]) ];
-
       monitor =
         if monitors != null then
           monitors

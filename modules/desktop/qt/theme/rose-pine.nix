@@ -9,6 +9,8 @@
 }:
 { lib, pkgs, username, ... }:
 let
+  kvantum = import ./kvantum.nix { inherit lib; };
+
   variantPrefixes = {
     main = "rose-pine";
     moon = "rose-pine-moon";
@@ -26,10 +28,6 @@ let
     if useOverlay
     then "${pkgs.rose-pine-kvantum}/share/Kvantum/${kvantumTheme}"
     else "${pkgs.rose-pine-kvantum}/share/Kvantum/themes/${kvantumTheme}";
-
-  translucentValue = if kvantumTranslucentWindows then "true" else "false";
-  blurringValue = if kvantumBlurring then "true" else "false";
-  popupBlurringValue = if kvantumPopupBlurring then "true" else "false";
 in
 {
   assertions = [
@@ -41,10 +39,7 @@ in
       assertion = builtins.elem accent allowedAccents;
       message = "qt.theme.useRosePine: accent must be one of \"rose\", \"pine\", \"foam\", \"gold\", \"iris\", or \"love\".";
     }
-    {
-      assertion = kvantumReduceWindowOpacity >= 0 && kvantumReduceWindowOpacity <= 100;
-      message = "qt.theme.useRosePine: kvantumReduceWindowOpacity must be between 0 and 100.";
-    }
+    (kvantum.opacityAssertion "qt.theme.useRosePine" kvantumReduceWindowOpacity)
   ];
 
   nixpkgs.overlays = lib.mkIf useOverlay [
@@ -74,15 +69,12 @@ in
             tar -xf "$archive" -C "$out/share/Kvantum"
           done
 
-          find "$out/share/Kvantum" -type f -name '*.kvconfig' | while read -r cfg; do
-            sed -i -E \
-              -e "s/^translucent_windows=.*/translucent_windows=${translucentValue}/" \
-              -e "s/^blurring=.*/blurring=${blurringValue}/" \
-              -e "s/^popup_blurring=.*/popup_blurring=${popupBlurringValue}/" \
-              -e "s/^reduce_window_opacity=.*/reduce_window_opacity=${toString kvantumReduceWindowOpacity}/" \
-              "$cfg"
-          done
-
+          ${kvantum.patchKvconfigs {
+            translucentWindows = kvantumTranslucentWindows;
+            blurring = kvantumBlurring;
+            popupBlurring = kvantumPopupBlurring;
+            reduceWindowOpacity = kvantumReduceWindowOpacity;
+          }}
           runHook postInstall
         '';
 
@@ -123,16 +115,6 @@ in
       };
     };
 
-    home.file = {
-      ".config/Kvantum/kvantum.kvconfig".text = ''
-      [General]
-      theme=${kvantumTheme}
-    '';
-
-      ".config/Kvantum/${kvantumTheme}" = {
-        source = themeSourcePath;
-        recursive = true;
-      };
-    };
+    home.file = kvantum.themeFiles kvantumTheme themeSourcePath;
   };
 }

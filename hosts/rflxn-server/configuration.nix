@@ -22,7 +22,6 @@
       output = "HDMI-A-2";
       rdp.samFile = "/persist/secrets/rdp.sam";
     })
-    (useJetbrainsRemote { ides = with pkgs.jetbrains; [ webstorm idea ]; })
     # The GUI session logs in automatically, so Claude Desktop needs a keyring
     # that is open without a password. The GCR SSH agent is of no use here.
     (useKeyring {
@@ -110,7 +109,10 @@
 
   # Host-specific configuration
   networking.hostName = "rflxn-server";
-  networking.useDHCP = true;
+  # Only the wired uplink takes a lease. With the global switch dhcpcd also
+  # ran on every Docker veth and gave each one a link-local address and route.
+  networking.useDHCP = false;
+  networking.interfaces.enp5s0.useDHCP = true;
 
   networking.nameservers = [
     "1.0.0.1"

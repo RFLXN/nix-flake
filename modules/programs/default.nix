@@ -1,6 +1,5 @@
 {
   gaming = import ./gaming;
-  jetbrains = import ./jetbrains;
   shell = import ./shell;
   useAlsaUtils = import ./alsa-utils;
   useAyugram = import ./ayugram;

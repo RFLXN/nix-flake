@@ -1,11 +1,7 @@
-let
-  keybinds = import ./keybind;
-in
 {
   appearance = import ./appearance.nix;
   cursors = import ./cursors;
-  keybind = keybinds;
-  inherit keybinds;
+  keybinds = import ./keybind;
   touchpad = import ./touchpad;
   useDankLinux = import ./dank-linux;
   useDarkMode = import ./dark-mode.nix;

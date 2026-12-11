@@ -5,7 +5,9 @@
     [ (modulesPath + "/installer/scan/not-detected.nix")
     ];
 
-  boot.initrd.availableKernelModules = [ "nvme" "xhci_pci" "ahci" "usbhid" "usb_storage" "sd_mod" ];
+  # No USB modules here on purpose: see boot.initrd.includeDefaultModules in
+  # systems.nix. They are loaded once the real root is up.
+  boot.initrd.availableKernelModules = [ "nvme" "ahci" "sd_mod" ];
   boot.initrd.kernelModules = [ ];
   boot.kernelModules = [ "kvm-amd" ];
   boot.extraModulePackages = [ ];
@@ -35,9 +37,12 @@
       options = [ "fmask=0022" "dmask=0022" ];
     };
 
+  # A data disk: the boot must not depend on it. It is mounted on first
+  # access, and a missing or broken disk no longer ends in emergency mode.
   fileSystems."/mnt/shared" =
     { device = "/dev/disk/by-uuid/d12aaa25-103d-446f-acc4-8814fabc8300";
       fsType = "ext4";
+      options = [ "nofail" "x-systemd.automount" ];
     };
 
   swapDevices =

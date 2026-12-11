@@ -111,6 +111,9 @@ in
     (useGreetd {
       enableAutoLogin = true;
       autoLoginSession = "uwsm-hyprland";
+      # The GPU driver is loaded in the initrd, so the session does not have
+      # to wait for the rest of the boot (network-online and what follows it).
+      waitForBootJobs = false;
     })
     (defaultApps.useDefaultApps {})
     (defaultApps.useFirefox {})

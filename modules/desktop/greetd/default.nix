@@ -5,6 +5,7 @@
   enableAutoLogin ? false,
   autoLoginSession ? "uwsm-hyprland",
   enableSilentSession ? enableAutoLogin,
+  waitForBootJobs ? true,
 }:
 { pkgs, lib, username, ... }:
 let
@@ -29,12 +30,17 @@ let
       exec /run/current-system/sw/bin/Hyprland
     fi
   '';
+  # uwsm holds the compositor back until the system has reached
+  # graphical.target (for 60 s at most); `-g -1` turns that wait off.
+  uwsmStartFlags = lib.concatStringsSep " " (
+    lib.optionals (!waitForBootJobs) [ "-g" "-1" ] ++ [ "-F" ]
+  );
   uwsmHyprlandSessionCommand = sessionCommand "greetd-uwsm-hyprland-session" ''
     entry=/run/current-system/sw/bin/start-hyprland
     if [ ! -x "$entry" ]; then
       entry=/run/current-system/sw/bin/Hyprland
     fi
-    exec ${lib.getExe pkgs.uwsm} start -F -- "$entry"
+    exec ${lib.getExe pkgs.uwsm} start ${uwsmStartFlags} -- "$entry"
   '';
   resolvedAutoLoginCommand = {
     "uwsm-hyprland" = uwsmHyprlandSessionCommand;
@@ -120,6 +126,15 @@ in {
     // lib.optionalAttrs enableAutoLogin {
       initial_session = autoLoginSessionConfig;
     };
+  };
+
+  # The NixOS unit is Type=idle, as upstream: systemd holds greetd back until
+  # every other boot job has been dispatched (for 5 s at most), so that boot
+  # messages do not run into a greeter drawn on the console. A host whose
+  # session needs nothing from those jobs can start it without that wait; the
+  # built-in uwsm session then skips its own wait as well (uwsmStartFlags).
+  systemd.services.greetd.serviceConfig = lib.mkIf (!waitForBootJobs) {
+    Type = lib.mkForce "simple";
   };
 
   environment.systemPackages = lib.optionals enableRegreet [ regreetPkg ];

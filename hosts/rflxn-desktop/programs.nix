@@ -23,8 +23,6 @@
       gateway = "192.168.100.100";
       interface = "eno1";
     })
-    (jetbrains.useIntellij { enableZshAlias = true; })
-    (jetbrains.useWebstorm { enableZshAlias = true; })
     (shell.useShell {})
     (shell.useZsh {})
     (useAlsaUtils {})

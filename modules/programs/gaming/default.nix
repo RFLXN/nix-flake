@@ -1,5 +1,6 @@
 {
   ffxiv = import ./ffxiv;
+  useHeroicLauncher = import ./heroic-launcher.nix;
   useLsfgVk = import ./lsfg-vk.nix;
   useLutris = import ./lutris.nix;
   useMangoHud = import ./mangohud.nix;

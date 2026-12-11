@@ -458,6 +458,9 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 
 ### `modules.programs.gaming`
 
+- `programs.gaming.useHeroicLauncher {}`
+  Installs the Heroic Games Launcher (`pkgs.heroic`), a client for Epic Games, GOG, and Amazon Games libraries.
+
 - `programs.gaming.useLsfgVk {}`
   Installs `lsfg-vk` and `lsfg-vk-ui`.
 

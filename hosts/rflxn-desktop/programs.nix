@@ -1,5 +1,6 @@
 { modules, shared, username, ... }: {
   imports = with modules.programs; [
+    (gaming.useHeroicLauncher {})
     (gaming.useLsfgVk {})
     (gaming.useLutris {})
     (gaming.useMangoHud {

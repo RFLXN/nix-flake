@@ -102,6 +102,9 @@
     (useCjkFonts {})
     (useImpermanence { rootUuid = "e5d418a8-3c68-48ff-aecd-e94874b879c8"; })
     (useMe { hashedPasswordFile = "/persist/secrets/rflxn.hashedPassword"; })
+    # The only swap on this host. A large evaluation (nix-index, nix-env -qa)
+    # otherwise runs the machine out of memory with nothing to fall back on.
+    (useZram { memoryPercent = 75; })
 
   ]) ++ [
     ./hardware-configuration.nix

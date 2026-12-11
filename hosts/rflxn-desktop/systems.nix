@@ -32,46 +32,9 @@
       ({ pkgs, ... }: {
         boot.kernelPackages = pkgs.linuxPackages_latest;
       })
-      # The root disk is NVMe, so the initrd needs no USB. With the USB host
-      # controllers loaded there, the initrd's udevd cannot stop until the
-      # chipset controller has enumerated all of its devices, which holds the
-      # switch to the real root back by about 4 s. The default module list is
-      # what brings those drivers in; hardware-configuration.nix names the
-      # ones this machine boots from. The cost: no USB keyboard in the initrd
-      # emergency shell (pick an older generation in GRUB instead).
-      {
-        boot.initrd.includeDefaultModules = false;
-      }
-      # The onboard USB audio codec (0b05:1a52) takes about 6.4 s to probe.
-      # When udev loads snd-usb-audio during coldplug, the devices behind the
-      # same chipset bridge (second NVMe, LAN, Wi-Fi, keyboard) are not handled
-      # until that probe returns. Keep udev from loading the driver and load it
-      # once the coldplug events are through.
-      ({ pkgs, ... }: {
-        boot.blacklistedKernelModules = [ "snd-usb-audio" ];
-
-        systemd.services.load-snd-usb-audio = {
-          description = "Load the USB audio driver after udev coldplug";
-          wantedBy = [ "multi-user.target" ];
-          # OpenRGB lists the USB devices when it starts and would sit on the
-          # codec's device lock for the whole probe, so let it finish first.
-          after = [ "openrgb-apply.service" ];
-          path = [ pkgs.kmod ];
-          # usbhid has to be bound before the probe starts: it would otherwise
-          # wait for the codec's device lock inside a udev event of its own.
-          script = ''
-            udevadm settle --timeout=30 || true
-            exec modprobe snd-usb-audio
-          '';
-          serviceConfig = {
-            # Not oneshot: the probe must not count as a pending boot job.
-            Type = "simple";
-            RemainAfterExit = true;
-          };
-        };
-      })
+      # The menu timeout is set with the rest of the boot tuning in
+      # configuration.nix.
       (boot.grub.useGrub {
-        timeout = 1;
         configurationLimit = 10;
         gfxmodeEfi = "1920x1080,auto";
       })

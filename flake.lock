@@ -701,11 +701,11 @@
         "rust-overlay": "rust-overlay_2"
       },
       "locked": {
-        "lastModified": 1797357611,
-        "narHash": "sha256-S7Q9vxxQJyJcVVxoBNDH1z+sPn5pZSohMZHL9djRiOs=",
+        "lastModified": 1797359257,
+        "narHash": "sha256-AylzhUeiHDC0+zPXYm9dBtVmsW+DlzdZ08TJHSJONRM=",
         "owner": "RFLXN",
         "repo": "touch-oriented-stream-shell",
-        "rev": "ea5ebcd2e005507b31bb445db9bc6eaf760f42e7",
+        "rev": "d5598c606df3297a7d63a73ad0f40dee8ed65767",
         "type": "github"
       },
       "original": {

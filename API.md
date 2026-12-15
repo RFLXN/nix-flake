@@ -50,7 +50,7 @@ Modules requiring flake inputs in `specialArgs`:
 | `modules.programs.gaming.ffxiv.useFFXIV` | `xivlauncher-rb` |
 | `modules.programs.gaming.ffxiv.useXivMitmClientRoutes` / `useXivMitmGateway` | `xivmitm-nix` |
 | `modules.services.useHomeManager` | `home-manager` |
-| `modules.services.useTossConnector` | `toss-connector` |
+| `modules.services.useTossAssistant` / `useTossConnector` | `toss-connector` |
 | `modules.services.useVscodeServer` | `vscode-server` |
 
 ## Export Tree
@@ -760,6 +760,13 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 
 - `useTailscale { persistPath ? null, enableSystemTray ? false, openFirewall ? false }`
   Enables Tailscale, optionally opens its UDP port in the firewall, optionally starts a user system-tray service (`--operator=${username}`), and persists `/var/lib/tailscale`.
+
+- `useTossAssistant { tokenFile, host ? "0.0.0.0", port ? 7881, openFirewall ? false, enableChat ? true, enableClaudeCode ? true, enableAgy ? false, defaultProvider ? "claude-code", defaultModel ? null, defaultEffort ? "low", persistPath ? null }`
+  Imports `nixosModules.toss-assistant` from the `toss-connector` flake input and enables `services.toss-assistant`, the server side of the TOSS deck's assistant: it finds the face in the deck's front camera frames and, with `enableChat`, relays the chat of the deck and the toss-connector web console to an LLM.
+  The service runs as the primary user so the chat providers use that user's logins: Claude Code (`enableClaudeCode`, expects `programs.useClaudeCode` on the host) and the Antigravity CLI (`enableAgy`, expects `programs.useAntigravity`, which provides `/run/current-system/sw/bin/agy`). `defaultProvider` (`"claude-code"` or `"agy"`), `defaultModel` and `defaultEffort` (`"low"` to `"max"`) apply until a choice is made from the chat window.
+  `tokenFile` is the shared token file (one line, the same value as `token` in the deck's `assistant.json`); it is read through systemd `LoadCredential` and never copied to the Nix store. Clients are checked against that token only and connect over plain `ws://`, so the port should stay inside a trusted network.
+  Persists `/var/lib/toss-assistant` (chat history, memory, provider choice), owned by the primary user.
+  Assertion: `tokenFile` must be an absolute path. The upstream module adds its own: the default provider must be enabled, and chat needs at least one provider.
 
 - `useTossConnector { autostart ? true, enableConsole ? true, path ? [], settings ? null }`
   Imports the NixOS module from the `toss-connector` flake input (the touch-oriented-stream-shell repository) and enables `programs.toss-connector`, the PC-side daemon and CLI that links this machine to a TOSS deck.

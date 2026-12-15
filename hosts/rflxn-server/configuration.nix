@@ -62,6 +62,12 @@
       };
     })
     (useTailscale {})
+    # Face tracking and chat for the TOSS deck. The chat runs Claude Code and
+    # agy under this user's own logins.
+    (useTossAssistant {
+      tokenFile = "/persist/secrets/toss-assistant.token";
+      enableAgy = true;
+    })
     (useVscodeServer {})
 
   ]) ++ (with modules.programs; [

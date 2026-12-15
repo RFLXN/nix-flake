@@ -12,6 +12,7 @@
           codex-cli-nix
           claude-code
           claude-desktop
+          antigravity-nix
           xivmitm-nix;
         inherit (shared) username;
         defaultPersistPath = "/persist";

@@ -73,6 +73,7 @@
     })
     (shell.useShell {})
     (shell.useZsh {})
+    (useAntigravity {})
     (useClaudeCode {})
     # Xfce already makes Chromium pick the keyring; naming it keeps the sign-in
     # tokens in the `useKeyring` keyring even if the session type changes.

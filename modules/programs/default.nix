@@ -33,6 +33,7 @@
   useObsidian = import ./obsidian;
   useObsStudio = import ./obs-studio;
   usePeaZip = import ./peazip;
+  usePlayerctl = import ./playerctl;
   useShotcut = import ./shotcut;
   useSshClient = import ./ssh-client;
   useSpotify = import ./spotify;

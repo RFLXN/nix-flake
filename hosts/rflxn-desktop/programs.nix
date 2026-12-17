@@ -65,6 +65,7 @@
     (useObsidian {})
     (useObsStudio {})
     (usePeaZip {})
+    (usePlayerctl {})
     (useShotcut {})
     (useSshClient {
       settings.rflxn-server = {

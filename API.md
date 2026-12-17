@@ -605,6 +605,9 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 - `useObsStudio { enableVirtualCamera ? false, enableAmdVaapi ? true, extraPlugins ? [] }`
   Enables OBS Studio with the repository's default plugin bundle plus optional virtual camera, AMD VAAPI, and `extraPlugins` support.
 
+- `usePlayerctl {}`
+  Installs `playerctl`, the command-line controller for MPRIS media players. `hyprland.keybinds.useMediaFunctions` calls its own copy by store path and does not need this module; this one puts the command in the system path.
+
 - `usePeaZip {}`
   Installs PeaZip.
 

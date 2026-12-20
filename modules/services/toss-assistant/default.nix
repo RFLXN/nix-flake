@@ -34,7 +34,7 @@
   defaultProvider ? "claude-code",
   defaultModel ? null,
   defaultEffort ? "low",
-  voiceModel ? null,
+  voiceModelPath ? null,
   voiceThreads ? 4,
   voiceInt8Bert ? true,
   voiceLength ? 1.0,
@@ -53,12 +53,12 @@ in
       message = "services.useTossAssistant: tokenFile must be an absolute path.";
     }
     {
-      assertion = voiceModel == null || (lib.isString voiceModel && lib.hasPrefix "/" voiceModel);
-      message = "services.useTossAssistant: voiceModel must be null or an absolute path.";
+      assertion = voiceModelPath == null || (lib.isString voiceModelPath && lib.hasPrefix "/" voiceModelPath);
+      message = "services.useTossAssistant: voiceModelPath must be null or an absolute path.";
     }
     {
-      assertion = voiceModel == null || enableChat;
-      message = "services.useTossAssistant: voiceModel needs enableChat (the speech reads the chat replies).";
+      assertion = voiceModelPath == null || enableChat;
+      message = "services.useTossAssistant: voiceModelPath needs enableChat (the speech reads the chat replies).";
     }
   ];
 
@@ -76,9 +76,9 @@ in
         effort = defaultEffort;
       };
     };
-    voice = lib.mkIf (voiceModel != null) {
+    voice = lib.mkIf (voiceModelPath != null) {
       enable = true;
-      model = voiceModel;
+      models = voiceModelPath;
       threads = voiceThreads;
       int8Bert = voiceInt8Bert;
       length = voiceLength;

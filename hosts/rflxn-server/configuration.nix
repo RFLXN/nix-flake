@@ -67,6 +67,7 @@
     (useTossAssistant {
       tokenFile = "/persist/secrets/toss-assistant.token";
       enableAgy = true;
+      voiceModel = "/var/lib/toss-assistant/voice";
     })
     (useVscodeServer {})
 

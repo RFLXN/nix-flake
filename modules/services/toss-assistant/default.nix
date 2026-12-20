@@ -14,6 +14,13 @@
 # Clients are only checked against that token and the connection is plain
 # `ws://`, so keep the port inside a trusted network.
 #
+# `voiceModel` turns speech on: the replies are synthesized here with a
+# Style-Bert-VITS2 model and streamed to the chat window. It is the folder
+# exported by the upstream `sbv2_export.py` (manifest.json, *.onnx,
+# tokenizer/). The model is personal data, so it is a path on the host and not
+# part of the Nix store; a folder under /var/lib/toss-assistant is persisted
+# with the rest of the state.
+#
 # Chat history, memory, and the provider chosen from the chat window live in
 # /var/lib/toss-assistant, which is persisted. Camera frames are not stored.
 {
@@ -27,6 +34,10 @@
   defaultProvider ? "claude-code",
   defaultModel ? null,
   defaultEffort ? "low",
+  voiceModel ? null,
+  voiceThreads ? 4,
+  voiceInt8Bert ? true,
+  voiceLength ? 1.0,
   persistPath ? null,
 }:
 { config, lib, username, defaultPersistPath, toss-connector, ... }:
@@ -40,6 +51,14 @@ in
     {
       assertion = lib.isString tokenFile && lib.hasPrefix "/" tokenFile;
       message = "services.useTossAssistant: tokenFile must be an absolute path.";
+    }
+    {
+      assertion = voiceModel == null || (lib.isString voiceModel && lib.hasPrefix "/" voiceModel);
+      message = "services.useTossAssistant: voiceModel must be null or an absolute path.";
+    }
+    {
+      assertion = voiceModel == null || enableChat;
+      message = "services.useTossAssistant: voiceModel needs enableChat (the speech reads the chat replies).";
     }
   ];
 
@@ -56,6 +75,13 @@ in
         model = defaultModel;
         effort = defaultEffort;
       };
+    };
+    voice = lib.mkIf (voiceModel != null) {
+      enable = true;
+      model = voiceModel;
+      threads = voiceThreads;
+      int8Bert = voiceInt8Bert;
+      length = voiceLength;
     };
   };
 

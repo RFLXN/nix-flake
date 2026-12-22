@@ -2,14 +2,20 @@
 # (Claude Code, Antigravity, Codex, ...) from a browser, desktop, or phone.
 #
 # The server only listens on 127.0.0.1. `tailnetAccess` publishes it to the
-# tailnet through Tailscale Serve, so neither the LAN nor the internet can
-# reach the port. "http" works as is; "https" (needed by app.t3.codes) requires
+# tailnet through Tailscale Serve, which opens the port to neither the LAN nor the
+# internet. "http" works as is; "https" (needed by app.t3.codes) requires
 # HTTPS certificates to be enabled for the tailnet first.
 #
 # It runs as a systemd user service of the primary user, like the unit that
 # upstream's `t3 service install` writes, because T3 Code puts each agent in a
 # scope of the user's own systemd manager. The agents use that user's logins
 # and repositories, and act with that user's permissions.
+#
+# `enableConnect` allows T3 Connect, which reaches this server through a T3
+# account and a Cloudflare tunnel instead of the tailnet. Nothing is exposed
+# until `t3 connect link` has signed in and the service has been restarted. Any
+# device signed in to that account can then control this machine. Do not run
+# `t3 connect` or `t3 up` on their own: they install a service of their own.
 #
 # `enableDesktopApp` installs the desktop app next to the server. By default the
 # app starts a server of its own on ~/.t3 and refuses to open while this one
@@ -42,19 +48,49 @@ let
   # From its own nixpkgs input, because the shared one still has 0.1.8. The
   # tools it wraps come from the host's nixpkgs; Codex is left out so that the
   # one from `programs.useCodex` is found on PATH instead.
-  package = nixpkgs-t3code.legacyPackages.${pkgs.stdenv.hostPlatform.system}.t3code.override {
-    inherit (pkgs) cloudflared gh git;
-    browser = pkgs.chromium;
-    enableCodex = false;
-  };
+  upstream = nixpkgs-t3code.legacyPackages.${pkgs.stdenv.hostPlatform.system}.t3code;
+  package = upstream.override (
+    {
+      inherit (pkgs) cloudflared gh git;
+      browser = pkgs.chromium;
+      enableCodex = false;
+    }
+    # nixpkgs builds without the public identifiers of the T3 account service, so
+    # T3 Connect is missing from it. Upstream ships them in .env.example for
+    # source builds. This rebuilds T3 Code locally instead of using the cache.
+    // lib.optionalAttrs enableConnect {
+      t3code-unwrapped = upstream.unwrapped.overrideAttrs (old: {
+        postPatch = (old.postPatch or "") + "\ncp .env.example .env\n";
+      });
+    }
+  );
 
   # The app would not start on a host without `enableDesktopApp`, so install only
   # the command there.
   cli = pkgs.linkFarm "t3code-cli" { "bin/t3" = lib.getExe' package "t3"; };
 
-  clientOnlySettings = pkgs.writeText "t3code-desktop-settings.json" (
-    builtins.toJSON { localEnvironmentEnabled = false; }
-  );
+  # The app's own "Local environment" switch would leave it unable to open again,
+  # so turn that off on every start. The app keeps other settings in this file.
+  desktopLauncher = pkgs.writeShellApplication {
+    name = "t3code-desktop";
+    runtimeInputs = [ pkgs.jq ];
+    text = ''
+      settings="$HOME/.t3/userdata/desktop-settings.json"
+      if ! jq -e '.localEnvironmentEnabled == false' "$settings" > /dev/null 2>&1; then
+        install -d -m 700 "$HOME/.t3" "$HOME/.t3/userdata"
+        # A missing, empty, or broken file is replaced.
+        if ! jq '.localEnvironmentEnabled = false' "$settings" > "$settings.new" 2> /dev/null \
+          || [ ! -s "$settings.new" ]; then
+          echo '{"localEnvironmentEnabled":false}' > "$settings.new"
+        fi
+        mv "$settings.new" "$settings"
+      fi
+
+      # The app registers this path as the handler of t3code:// links.
+      export T3CODE_DESKTOP_LAUNCHER_PATH=/run/current-system/sw/bin/t3code-desktop
+      exec ${lib.getExe' package "t3code-desktop"} "$@"
+    '';
+  };
 
   localUrl = "http://127.0.0.1:${toString port}";
   servePort = if tailnetAccess == "https" then 443 else port;
@@ -128,37 +164,11 @@ in
     }
   ];
 
-  environment.systemPackages = [
-    (if enableDesktopApp then package else cli)
-  ]
-  ++ lib.optional (tailnetAccess != null) pairTailnet;
+  environment.systemPackages =
+    (if enableDesktopApp then [ package (lib.hiPrio desktopLauncher) ] else [ cli ])
+    ++ lib.optional (tailnetAccess != null) pairTailnet;
 
   environment.etc."t3code/policy.json".text = builtins.toJSON policy;
-
-  # The app rewrites this file itself (window size and so on), so only the one
-  # key is set and the rest is kept.
-  home-manager = lib.mkIf enableDesktopApp {
-    users.${username} =
-      { lib, ... }:
-      {
-        home.activation.t3codeClientOnlyApp = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-          settings="$HOME/.t3/userdata/desktop-settings.json"
-          if [ ! -s "$settings" ]; then
-            run install -d -m 700 "$HOME/.t3" "$HOME/.t3/userdata"
-            run install -m 600 ${clientOnlySettings} "$settings"
-          elif ! ${lib.getExe pkgs.jq} -e '.localEnvironmentEnabled == false' "$settings" > /dev/null; then
-            if merged="$(${lib.getExe pkgs.jq} '.localEnvironmentEnabled = false' "$settings")"; then
-              if [[ ! -v DRY_RUN ]]; then
-                printf '%s\n' "$merged" > "$settings.new"
-                mv "$settings.new" "$settings"
-              fi
-            else
-              warnEcho "t3code: $settings is not valid JSON, leaving it alone"
-            fi
-          fi
-        '';
-      };
-  };
 
   # Start the user's systemd manager at boot instead of at the first login.
   users.users.${username}.linger = true;

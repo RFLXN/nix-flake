@@ -41,8 +41,12 @@
       };
     })
     # Runs all the time, so the desktop app is a client of it like any other
-    # device. Pair a device over the tailnet with `t3-pair-tailnet`.
-    (useT3Code { enableDesktopApp = true; })
+    # device. Sign in with `t3 connect link` to reach it through a T3 account, or
+    # pair a device over the tailnet with `t3-pair-tailnet`.
+    (useT3Code {
+      enableConnect = true;
+      enableDesktopApp = true;
+    })
     (useTailscale {})
     (useTossConnector { settings.strict = false; })
   ];

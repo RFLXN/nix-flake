@@ -61,9 +61,10 @@
         };
       };
     })
-    # Claude Code and Antigravity behind one UI, reachable over the tailnet only
-    # (http://rflxn-server:3773). Pair a device with `t3-pair-tailnet`.
-    (useT3Code {})
+    # Claude Code and Antigravity behind one UI. Sign in with `t3 connect link` to
+    # reach it through a T3 account, or over the tailnet
+    # (http://rflxn-server:3773) pair a device with `t3-pair-tailnet`.
+    (useT3Code { enableConnect = true; })
     (useTailscale {})
     # Face tracking and chat for the TOSS deck. The chat runs Claude Code and
     # agy under this user's own logins.

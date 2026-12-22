@@ -17,6 +17,7 @@
   useSpotifySoloist = import ./spotify-soloist;
   useSsh = import ./ssh;
   useSyncthing = import ./syncthing;
+  useT3Code = import ./t3code;
   useTailscale = import ./tailscale;
   useTossAssistant = import ./toss-assistant;
   useTossConnector = import ./toss-connector;

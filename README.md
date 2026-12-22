@@ -81,7 +81,7 @@ This design keeps reusable modules agnostic of host names, makes per-machine dif
 
 - AMD `x86_64-linux` workstation and gaming desktop running Hyprland, UWSM, `greetd` autologin, DankMaterialShell, and a dual-monitor workspace layout.
 - Boots via EFI GRUB with Plymouth (without Secure Boot) on the latest `nixpkgs` kernel, configured with the `ntsync` kernel module, Btrfs impermanence, NetworkManager, zram, and AMD GPU overdrive.
-- Bundles desktop applications, development toolchains, Steam and Wine gaming utilities, EasyEffects, GPU Screen Recorder, FFXIV tooling, Syncthing, and Tailscale.
+- Bundles desktop applications, development toolchains, Steam and Wine gaming utilities, EasyEffects, GPU Screen Recorder, FFXIV tooling, Syncthing, Tailscale, and T3 Code (server and desktop app).
 - Split across `desktop.nix`, `programs.nix`, `services.nix`, and `systems.nix` under [`hosts/rflxn-desktop`](./hosts/rflxn-desktop).
 
 ### `rflxn-asahi`
@@ -95,7 +95,7 @@ This design keeps reusable modules agnostic of host names, makes per-machine dif
 ### `rflxn-server`
 
 - Headless `x86_64-linux` server booting with `systemd-boot` and Btrfs impermanence.
-- Runs Docker, Cloudflare DDNS, OpenSSH, Samba, Deluge, Syncthing, Tailscale, Nginx reverse proxies, VS Code Server, and the TOSS assistant server.
+- Runs Docker, Cloudflare DDNS, OpenSSH, Samba, Deluge, Syncthing, Tailscale, Nginx reverse proxies, VS Code Server, the TOSS assistant server, and T3 Code (coding agents over the tailnet).
 - Keeps an autologin Xfce session on its AMD iGPU through a dummy HDMI plug, where Claude Desktop runs for remote access and computer use. The session is shared over RDP on `127.0.0.1:3389` for SSH tunnels, and Firefox handles web links.
 - Serves as the XivMitm gateway for the desktop and the central Syncthing peer for all hosts.
 - Defined in [`hosts/rflxn-server/configuration.nix`](./hosts/rflxn-server/configuration.nix).

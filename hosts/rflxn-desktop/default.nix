@@ -17,6 +17,7 @@
           antigravity-nix
           dank-material-shell
           xivlauncher-rb
+          nixpkgs-t3code
           xivmitm-nix
           toss-connector;
         inherit (shared) username;

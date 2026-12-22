@@ -532,6 +532,22 @@
         "type": "github"
       }
     },
+    "nixpkgs-t3code": {
+      "locked": {
+        "lastModified": 1797933096,
+        "narHash": "sha256-03DTo4xgOR+Hmoe0qS7zKaeEneEWo0lR4IYftnZIyYM=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "bd5822a63326e1cdd226cca7836fec2627d1372e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "master",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
     "pre-commit": {
       "inputs": {
         "flake-compat": "flake-compat_3",
@@ -570,6 +586,7 @@
         "impermanence": "impermanence",
         "lanzaboote": "lanzaboote",
         "nixpkgs": "nixpkgs",
+        "nixpkgs-t3code": "nixpkgs-t3code",
         "toss-connector": "toss-connector",
         "vscode-server": "vscode-server",
         "xivlauncher-rb": "xivlauncher-rb",

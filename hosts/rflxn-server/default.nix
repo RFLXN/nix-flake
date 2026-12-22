@@ -13,6 +13,7 @@
           claude-code
           claude-desktop
           antigravity-nix
+          nixpkgs-t3code
           xivmitm-nix
           toss-connector;
         inherit (shared) username;

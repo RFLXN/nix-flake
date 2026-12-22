@@ -4,6 +4,10 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
+    # Only for T3 Code, whose apps need a server of about the same version.
+    # Drop it once nixos-unstable has 0.1.17 or later.
+    nixpkgs-t3code.url = "github:NixOS/nixpkgs/master";
+
     apple-silicon = {
       url = "github:nix-community/nixos-apple-silicon";
       inputs.nixpkgs.follows = "nixpkgs";

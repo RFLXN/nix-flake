@@ -50,6 +50,7 @@ Modules requiring flake inputs in `specialArgs`:
 | `modules.programs.gaming.ffxiv.useFFXIV` | `xivlauncher-rb` |
 | `modules.programs.gaming.ffxiv.useXivMitmClientRoutes` / `useXivMitmGateway` | `xivmitm-nix` |
 | `modules.services.useHomeManager` | `home-manager` |
+| `modules.services.useT3Code` | `nixpkgs-t3code` |
 | `modules.services.useTossAssistant` / `useTossConnector` | `toss-connector` |
 | `modules.services.useVscodeServer` | `vscode-server` |
 
@@ -760,6 +761,15 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 ```
 
   Note: `persistPath` applies only when `serviceLevel = "system"`.
+
+- `useT3Code { port ? 3773, tailnetAccess ? "http", defaultPermissionMode ? "auto", enableConnect ? false, enableDesktopApp ? false }`
+  Runs the T3 Code server, which drives the coding agents installed on the host (Claude Code, Antigravity, Codex) from a browser, the desktop app, or a phone. The package comes from the `nixpkgs-t3code` flake input, wrapped with the host's own `chromium`, `cloudflared`, `gh`, and `git`.
+  The server is the `t3code` systemd user service of the primary user, who gets lingering enabled so that it starts at boot. It uses that user's logins and finds the agent CLIs on the system and user profiles (expects `programs.useClaudeCode`, `programs.useAntigravity`, or `programs.useCodex` on the host). Antigravity needs its own sign-in inside T3 Code. After a rebuild that changes the service, run `systemctl --user restart t3code`.
+  The server listens on `127.0.0.1:port` only. `tailnetAccess` publishes it through Tailscale Serve with the `t3code-tailnet` system service: `"http"` on `port`, `"https"` on 443 (needed by `app.t3.codes`, and requires HTTPS certificates to be enabled for the tailnet), or `null` for no remote access. `t3-pair-tailnet` prints a one-time link to pair a device over that address and passes its arguments on to `t3 auth pairing create`.
+  `/etc/t3code/policy.json` sets the permission mode that new threads start with (`defaultPermissionMode`, which can still be changed per thread), turns off telemetry and self-updates, and blocks the T3 Connect relay unless `enableConnect = true`. Phone push notifications only work through T3 Connect.
+  `enableDesktopApp` installs the desktop app (`t3code-desktop`) as well; otherwise only the `t3` command is installed. The app normally starts its own server on `~/.t3` and refuses to open while the `t3code` service holds it, so a Home Manager activation step keeps `localEnvironmentEnabled = false` in `~/.t3/userdata/desktop-settings.json` (the "Local environment" switch) and leaves the other keys alone. Pair the app once with the local server (`t3 pair`) and with any other host.
+  State lives in `~/.t3`, covered by the persisted `/home`, so the module adds no persistence entries.
+  Assertions: `port` must be a valid TCP port; `tailnetAccess` must be `null`, `"http"`, or `"https"` and needs `services.useTailscale`; `defaultPermissionMode` must be `"approval-required"`, `"auto-accept-edits"`, `"auto"`, or `"full-access"`; `enableConnect` and `enableDesktopApp` must be booleans.
 
 - `useTailscale { persistPath ? null, enableSystemTray ? false, openFirewall ? false }`
   Enables Tailscale, optionally opens its UDP port in the firewall, optionally starts a user system-tray service (`--operator=${username}`), and persists `/var/lib/tailscale`.

@@ -11,7 +11,7 @@
   oauthTokenFile ? null,
 }:
 {
-  lib,ㅈ
+  lib,
   pkgs,
   claude-code,
   username,

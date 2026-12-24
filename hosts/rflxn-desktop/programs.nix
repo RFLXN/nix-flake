@@ -28,7 +28,7 @@
     (shell.useZsh {})
     (useAlsaUtils {})
     (useAyugram {})
-    (useClaudeCode {})
+    (useClaudeCode { oauthTokenFile = "/persist/secrets/claude-token.key"; })
     # Hyprland is not a desktop Chromium picks a keyring for, so name it here;
     # otherwise the sign-in tokens are never saved (see `useKeyring`).
     (useClaudeDesktop { passwordStore = "gnome-libsecret"; })

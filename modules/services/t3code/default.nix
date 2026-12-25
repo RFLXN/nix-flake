@@ -173,10 +173,23 @@ in
   # Start the user's systemd manager at boot instead of at the first login.
   users.users.${username}.linger = true;
 
+  # A login waits for Home Manager to link its units, but lingering does not.
+  # Without this the manager can start on the units of the previous boot, and
+  # Home Manager skips its own reload while the manager is still starting. It is
+  # only an ordering: T3 Code also starts when the activation fails or Home
+  # Manager is not used. It needs the root wipe, because logind itself starts
+  # the users it still finds in /var/lib/systemd/linger.
+  systemd.services.linger-users.after = [ "home-manager-${username}.service" ];
+
   systemd.user.services.t3code = {
     description = "T3 Code server";
     documentation = [ "https://github.com/pingdotgg/t3code/tree/main/docs/user" ];
     wantedBy = [ "default.target" ];
+    # A restart cuts off the agents at work, so a rebuild leaves the running
+    # server alone and lists it as "NOT restarting". The change applies after
+    # `systemctl --user restart t3code`. The trigger makes a change that only
+    # touches the policy, which T3 Code reads at startup, show up there too.
+    restartIfChanged = false;
     restartTriggers = [ config.environment.etc."t3code/policy.json".source ];
     unitConfig.ConditionUser = username;
     startLimitIntervalSec = 300;

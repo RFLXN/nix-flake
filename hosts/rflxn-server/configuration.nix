@@ -1,20 +1,6 @@
 { pkgs, username, shared, modules, ... }: {
   imports = (with modules.services; [
-    (useDocker {
-      isBtrfs = true;
-      containersAsService = {
-        ddns = {
-          image = "oznu/cloudflare-ddns";
-          environment = {
-            ZONE = "rflxn-with-doujin-music.work";
-            SUBDOMAIN = "home";
-            PROXIED = "false";
-          };
-          environmentFiles = [ "/persist/secrets/ddns.env" ];
-          extraOptions = [ "--network=host" ];
-        };
-      };
-    })
+    (useDocker { isBtrfs = true; })
     (useHomeManager { backupCommand = "${pkgs.trash-cli}/bin/trash"; })
     # Xfce desktop on the GPU through the dummy HDMI plug, for Claude Desktop.
     # RDP shares that session on 127.0.0.1:3389, reached through SSH.
@@ -41,6 +27,9 @@
     (useDeluge {
       authFile = "/persist/secrets/deluge.auth";
       downloadDir = "/home/${username}/data/torrents";
+      # Outside `data`, so that Syncthing only sees finished downloads. Moving them
+      # is a rename, because both directories are in /home.
+      incompleteDir = "/home/${username}/torrents-incomplete";
       webAuthFile = "/persist/secrets/deluge-web.auth";
       webHost = "127.0.0.1";
     })
@@ -48,16 +37,21 @@
       serviceLevel = "system";
       webHost = "127.0.0.1";
       devices = { inherit (shared.syncthing-devices) rflxn-desktop rflxn-asahi; };
+      # When another device overwrites or deletes a file, keep the old copy in the
+      # folder's .stversions: the last five per file, for 30 days. Changes made on
+      # this host are not covered. Parameter values have to be strings.
       folders = {
         "development" = {
           id = "development";
           path = "/home/${username}/development";
           devices = [ "rflxn-asahi" "rflxn-desktop" ];
+          versioning = { type = "simple"; params = { keep = "5"; cleanoutDays = "30"; }; };
         };
         "data" = {
           id = "data";
           path = "/home/${username}/data";
           devices = [ "rflxn-desktop" ];
+          versioning = { type = "simple"; params = { keep = "5"; cleanoutDays = "30"; }; };
         };
       };
     })
@@ -106,7 +100,6 @@
   ]) ++ (with modules.system; [
     (boot.useEfiBoot { canTouchEfiVariables = true; })
     (boot.useSystemdBoot {})
-    (nix.useCache {})
     (nix.useExperimentalFeatures {})
     (nix.useGc { dates = "Wed 05:00"; })
     (nix.useOptimise { dates = [ "Wed 05:00" ]; })
@@ -134,13 +127,39 @@
     "1.1.1.1"
   ];
 
+  # Reads both filesystems (/ and /persist) once a month and checks them against
+  # their checksums. Damage that cannot be repaired makes the unit fail; the login
+  # line below is where that gets noticed on a machine without a screen. The kernel
+  # log names the damaged files: journalctl -k -g 'checksum error'
+  services.btrfs.autoScrub.enable = true;
+  environment.loginShellInit = ''
+    if [ -t 1 ]; then systemctl --failed --no-legend --no-pager; fi
+  '';
+
   # IP forwarding for Docker
   boot.kernel.sysctl."net.ipv4.ip_forward" = 1;
 
   networking.firewall.enable = false;
 
+  # Points the A record of this name at the uplink's public IPv4 address.
+  services.cloudflare-ddns = {
+    enable = true;
+    credentialsFile = "/persist/secrets/ddns.env";
+    domains = [ "home.rflxn-with-doujin-music.work" ];
+    provider.ipv6 = "none";
+  };
+
   time.timeZone = shared.timezone;
   i18n.defaultLocale = shared.locale;
+
+  # Shared by Samba, Syncthing and Deluge. On a new installation, the rule for the
+  # download directory would otherwise create it as a missing parent, owned by root.
+  # With ":" the owner and mode only apply to a new directory, never to an existing one.
+  systemd.tmpfiles.settings."10-home"."/home/${username}/data".d = {
+    user = ":${username}";
+    group = ":users";
+    mode = ":0755";
+  };
 
   system.stateVersion = "25.11";
 }

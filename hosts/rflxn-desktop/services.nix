@@ -32,6 +32,9 @@
           id = "development";
           path = "/home/${username}/development";
           devices = [ "rflxn-server" ];
+          # Keeps files that the server's agents overwrite or delete; the server
+          # does the same for changes made here (see its configuration.nix).
+          versioning = { type = "simple"; params = { keep = "5"; cleanoutDays = "30"; }; };
         };
         "data" = {
           id = "data";

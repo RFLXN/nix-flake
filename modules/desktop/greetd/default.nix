@@ -35,12 +35,12 @@ let
   uwsmStartFlags = lib.concatStringsSep " " (
     lib.optionals (!waitForBootJobs) [ "-g" "-1" ] ++ [ "-F" ]
   );
+  # Hyprland itself, not start-hyprland: that watchdog answers a crash with a
+  # new Hyprland in safe mode inside the same uwsm session, without the user's
+  # config and with the session's services still tied to the dead one. Without
+  # it a crash ends the session, and greetd starts a fresh one.
   uwsmHyprlandSessionCommand = sessionCommand "greetd-uwsm-hyprland-session" ''
-    entry=/run/current-system/sw/bin/start-hyprland
-    if [ ! -x "$entry" ]; then
-      entry=/run/current-system/sw/bin/Hyprland
-    fi
-    exec ${lib.getExe pkgs.uwsm} start ${uwsmStartFlags} -- "$entry"
+    exec ${lib.getExe pkgs.uwsm} start ${uwsmStartFlags} -- /run/current-system/sw/bin/Hyprland
   '';
   resolvedAutoLoginCommand = {
     "uwsm-hyprland" = uwsmHyprlandSessionCommand;
@@ -111,18 +111,21 @@ in {
     restart = lib.mkIf enableAutoLogin true;
     settings = {
       # With autologin there is no greeter on purpose: the session logs
-      # straight back in after logout and the desktop shell's own lock screen
-      # (for example DMS with lockAtStartup) acts as the login prompt.
-      default_session = if enableAutoLogin then autoLoginSessionConfig else {
+      # straight back in after a logout or a crash, and the desktop shell's own
+      # lock screen (for example DMS with lockAtStartup) acts as the login
+      # prompt. greetd would run the session as default_session then, which
+      # gets the logind class "greeter" and cannot be locked by logind
+      # (loginctl lock-session, lid switch, shell lock integration). So
+      # default_session does nothing: greetd exits when it ends, and systemd
+      # starts it again with initial_session, a regular user session.
+      default_session = if enableAutoLogin then {
+        command = lib.getExe' pkgs.coreutils "true";
+        user = username;
+      } else {
         command = regreetSessionCommand;
         user = "greeter";
       };
     }
-    # greetd gives default_session the logind class "greeter", which cannot be
-    # locked (loginctl lock-session, lid switch, shell lock integration). The
-    # first login after boot therefore runs as initial_session, which is a
-    # regular user session. A re-login after logout goes through
-    # default_session and is a greeter-class session again.
     // lib.optionalAttrs enableAutoLogin {
       initial_session = autoLoginSessionConfig;
     };
@@ -133,9 +136,23 @@ in {
   # messages do not run into a greeter drawn on the console. A host whose
   # session needs nothing from those jobs can start it without that wait; the
   # built-in uwsm session then skips its own wait as well (uwsmStartFlags).
-  systemd.services.greetd.serviceConfig = lib.mkIf (!waitForBootJobs) {
-    Type = lib.mkForce "simple";
-  };
+  systemd.services.greetd = lib.mkMerge [
+    (lib.mkIf (!waitForBootJobs) {
+      serviceConfig.Type = lib.mkForce "simple";
+    })
+    (lib.mkIf enableAutoLogin {
+      # greetd runs initial_session only while this file does not exist.
+      serviceConfig.ExecStartPre = "${lib.getExe' pkgs.coreutils "rm"} -f /run/greetd.run";
+      # A session that keeps crashing at startup must not log in forever: each
+      # login switches back to tty1, which makes another TTY unusable.
+      startLimitIntervalSec = 60;
+      startLimitBurst = 5;
+    })
+  ];
+
+  # Hyprland warns at every start that it runs without start-hyprland.
+  home-manager.users.${username}.wayland.windowManager.hyprland.settings.config.misc.disable_watchdog_warning =
+    lib.mkIf (enableAutoLogin && autoLoginSession == "uwsm-hyprland") true;
 
   environment.systemPackages = lib.optionals enableRegreet [ regreetPkg ];
 }

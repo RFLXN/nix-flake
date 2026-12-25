@@ -1,6 +1,18 @@
+# DMS keeps its settings in ~/.config/dms/settings.json, which stays a normal file
+# that its settings window can change. `settings` only fills it when it does not
+# exist yet. `fixedSettings` are the exception: they go into a read-only file in
+# ~/.config/dms/config.d, which DMS reads after settings.json, so they win at every
+# start. For the lock settings DMS also has an administrator policy
+# (/etc/dms/cli-policy.json), which makes it refuse a change right away.
+#
+# `enableDisplaySettings` lets the display page of DMS manage the monitors: it writes
+# ~/.config/hypr/dms/outputs.lua, and Hyprland then loads that file after the
+# `monitors` of useHyprland, which remain the starting point.
 {
   batteryChargeLimit ? null,
   clockAmPmBesideTime ? false,
+  enableDisplaySettings ? false,
+  fixedSettings ? { },
   lockScreenPasswordField ? null,
   package ? null,
   session ? { },
@@ -9,6 +21,7 @@
   theme ? null,
 }:
 {
+  config,
   dank-material-shell,
   lib,
   pkgs,
@@ -173,6 +186,61 @@ let
       theme.id or (throw "hyprland.useDankLinux: theme.id is required when theme is set");
 
   themeConfigPath = "dms/themes/${themeId}/theme.json";
+
+  userConfig = config.home-manager.users.${username};
+  jsonFormat = pkgs.formats.json { };
+
+  initialSettings = jsonFormat.generate "dms-settings.json" (
+    settings
+    // lib.optionalAttrs (theme != null) {
+      currentThemeName = "custom";
+      customThemeFile = "/home/${username}/.config/${themeConfigPath}";
+    }
+  );
+
+  allFixedSettings =
+    fixedSettings // lib.optionalAttrs (batteryChargeLimit != null) { inherit batteryChargeLimit; };
+
+  # DMS ignores a key it does not know without a message, for example after an
+  # update renamed it. A setting that is meant to be fixed must not get lost that
+  # way, so fail the build instead.
+  fixedSettingsFile =
+    pkgs.runCommand "dms-fixed-settings.json" { source = jsonFormat.generate "fixed.json" allFixedSettings; }
+      ''
+        dms=${dmsPackage}/share/quickshell/dms
+        for key in ${lib.escapeShellArgs (lib.attrNames allFixedSettings)}; do
+          if ! grep -q "^    $key: {" \
+            "$dms/Common/settings/SettingsSpec.js" \
+            "$dms/DCommon/Common/settings/SharedSettingsSpec.js"
+          then
+            echo "hyprland.useDankLinux: DMS has no setting named $key (fixedSettings)" >&2
+            exit 1
+          fi
+        done
+        cp "$source" "$out"
+      '';
+
+  # The settings that DMS lets a policy manage (lockSettingKeys in its
+  # core/internal/clipolicy/clipolicy.go).
+  policySettings = lib.getAttrs (lib.intersectLists (lib.attrNames allFixedSettings) [
+    "acLockTimeout"
+    "batteryLockTimeout"
+    "customPowerActionLock"
+    "enableFprint"
+    "enableU2f"
+    "fadeToLockEnabled"
+    "fadeToLockGracePeriod"
+    "lockAtStartup"
+    "lockBeforeSuspend"
+    "loginctlLockIntegration"
+    "maxFprintTries"
+    "u2fMode"
+  ]) allFixedSettings;
+
+  policyFile = jsonFormat.generate "dms-cli-policy.json" {
+    policy_version = 1;
+    lock_settings = policySettings;
+  };
 in
 {
   assertions = [
@@ -182,7 +250,15 @@ in
       );
       message = "hyprland.useDankLinux: batteryChargeLimit must be null or an integer between 50 and 100.";
     }
+    {
+      # DMS would take it for the version of all settings and convert those that
+      # settings.json already holds in the current form once more.
+      assertion = !(fixedSettings ? configVersion);
+      message = "hyprland.useDankLinux: configVersion belongs in settings, not in fixedSettings.";
+    }
   ];
+
+  environment.etc."dms/cli-policy.json" = lib.mkIf (policySettings != { }) { source = policyFile; };
 
   # One Nix value configures both the DMS UI and the hardware. A changed
   # ExecStart restarts this oneshot during nixos-rebuild switch.
@@ -210,12 +286,6 @@ in
       enable = true;
       package = dmsPackage;
       inherit session;
-      settings = settings // lib.optionalAttrs (batteryChargeLimit != null) {
-        inherit batteryChargeLimit;
-      } // lib.optionalAttrs (theme != null) {
-        currentThemeName = "custom";
-        customThemeFile = "/home/${username}/.config/${themeConfigPath}";
-      };
       systemd = {
         enable = true;
       }
@@ -224,9 +294,15 @@ in
       };
     };
 
+    # The logind session of the compositor, as saved by uwsm. DMS otherwise asks
+    # logind for the user's main session, which after a new login can be one
+    # left open on another TTY; DMS would then wait for that session to become
+    # active instead of locking the screen at startup.
+    systemd.user.services.dms.Service.EnvironmentFile = "-%t/uwsm/env_session.conf";
+
     xdg.configFile =
-      lib.optionalAttrs (settings != { } || batteryChargeLimit != null) {
-        "dms/settings.json".force = true;
+      lib.optionalAttrs (allFixedSettings != { }) {
+        "dms/config.d/90-nix.json".source = fixedSettingsFile;
       }
       // lib.optionalAttrs (theme != null) {
         ${themeConfigPath} = {
@@ -240,5 +316,43 @@ in
     };
 
     systemd.user.services.dms.Service.Environment = [ "DMS_DISABLE_POLKIT=1" ];
+
+    # DMS reads the policy only when it starts.
+    systemd.user.services.dms.Unit.X-Restart-Triggers = lib.mkIf (policySettings != { }) [ "${policyFile}" ];
+
+    home.activation.dmsSettings = userConfig.lib.dag.entryAfter [ "linkGeneration" ] ''
+      dmsSettings="${userConfig.xdg.configHome}/dms/settings.json"
+      if [ ! -e "$dmsSettings" ] || [ -L "$dmsSettings" ]; then
+        run install -D -m 644 ${initialSettings} "$dmsSettings"
+      fi
+    '';
+
+    home.activation.dmsOutputs = lib.mkIf enableDisplaySettings (
+      userConfig.lib.dag.entryAfter [ "linkGeneration" ] ''
+        dmsOutputs="${userConfig.xdg.configHome}/hypr/dms/outputs.lua"
+        # DMS writes this file also while Hyprland does not load it. Do not start
+        # with such a leftover when the option has just been turned on.
+        if [ -s "$dmsOutputs" ] \
+          && ! grep -qs 'dms.outputs' "''${oldGenPath:-}/home-files/.config/hypr/hyprland.lua"; then
+          run mv "$dmsOutputs" "$dmsOutputs.unused"
+        fi
+        # Hyprland reports an error if the file is missing.
+        run mkdir -p "$(dirname "$dmsOutputs")"
+        run touch "$dmsOutputs"
+      ''
+    );
+
+    # Last, so that DMS wins over the monitors from Nix. DMS looks for exactly this
+    # statement before it offers to change displays.
+    wayland.windowManager.hyprland.extraConfig = lib.mkIf enableDisplaySettings (
+      lib.mkAfter ''
+        require("dms.outputs")
+      ''
+    );
+
+    # systemd restarts DMS after a crash, and DMS then locks again. Without this
+    # Hyprland refuses a new lock client while the session is still locked, and
+    # only a login on another TTY gets the session back.
+    wayland.windowManager.hyprland.settings.config.misc.allow_session_lock_restore = true;
   };
 }

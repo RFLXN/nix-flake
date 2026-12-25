@@ -27,17 +27,12 @@
     vscode-server.url = "github:nix-community/nixos-vscode-server";
 
     lanzaboote = {
-      url = "github:nix-community/lanzaboote/v1.0.0";
+      url = "github:nix-community/lanzaboote/v1.2.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     distro-grub-themes = {
       url = "github:AdisonCavani/distro-grub-themes";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    aarch64-widevine = {
-      url = "github:epetousis/nixos-aarch64-widevine";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

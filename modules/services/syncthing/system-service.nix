@@ -17,7 +17,11 @@ in
     user = username;
     inherit group dataDir;
     guiAddress = "${webHost}:${toString webPort}";
-    settings = { inherit devices folders; };
+    settings = {
+      inherit devices folders;
+      # No port mappings on the router, as in user-service.nix.
+      options.natEnabled = false;
+    };
   };
 
   # Syncthing runs as the repo user, so the persisted directory must not be

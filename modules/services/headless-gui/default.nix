@@ -69,7 +69,13 @@ in
       enable = true;
       enableScreensaver = false;
     };
-    displayManager.lightdm.enable = true;
+    displayManager.lightdm = {
+      enable = true;
+      # LightDM logs in automatically only when it starts; when a session ends
+      # it shows the greeter, which nobody here can see. Without a greeter it
+      # exits instead, and systemd starts it again with a new session.
+      greeter.enable = false;
+    };
     # 0 disables screen blanking and every DPMS stage.
     serverFlagsSection = ''
       Option "BlankTime" "0"

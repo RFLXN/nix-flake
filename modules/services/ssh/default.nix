@@ -1,5 +1,5 @@
 { persistPath ? null, allowPasswordLogin ? false }:
-{ defaultPersistPath, ... }:
+{ config, lib, defaultPersistPath, ... }:
 let
   path = if persistPath != null then persistPath else defaultPersistPath;
 in
@@ -14,10 +14,9 @@ in
     };
   };
 
-  environment.persistence.${path}.files = [
-    "/etc/ssh/ssh_host_ed25519_key"
-    "/etc/ssh/ssh_host_ed25519_key.pub"
-    "/etc/ssh/ssh_host_rsa_key"
-    "/etc/ssh/ssh_host_rsa_key.pub"
-  ];
+  # Every key that sshd uses, so that a type nixpkgs adds later is not
+  # generated anew on each boot.
+  environment.persistence.${path}.files = lib.concatMap
+    (key: [ key.path "${key.path}.pub" ])
+    config.services.openssh.hostKeys;
 }

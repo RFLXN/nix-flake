@@ -39,7 +39,6 @@
         gfxmodeEfi = "1920x1080,auto";
       })
       (boot.grub.theme.useDistroTheme { name = "nixos"; })
-      (nix.useCache {})
       (nix.useExperimentalFeatures {})
       (nix.useGc { dates = "Wed 05:00"; })
       (nix.useOptimise { dates = [ "Wed 05:00" ]; })

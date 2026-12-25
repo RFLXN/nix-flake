@@ -4,11 +4,22 @@
 # session. The upstream `services.soloist` NixOS module is not used because it
 # requires system-wide PipeWire, which these desktop hosts do not run.
 #
+# The client logs in once when it starts. Without a network that login fails, and
+# it then keeps running logged out instead of retrying or exiting. A user unit
+# cannot be ordered after the system's network-online.target, so the start script
+# waits until Spotify's server lookup host resolves. It waits without a limit,
+# since a laptop may only get a network long after login.
+#
 # The API key comes from the Spotify for Developers dashboard
 # (https://developer.spotify.com/dashboard/soloist). Keep it in `keyFile`; the
 # file must be readable by `username`. Soloist state lives in
 # ~/.local/share/soloist and ~/.cache/soloist, which stay under the persisted
 # /home, so no extra impermanence entries are needed.
+#
+# Spotify's builds stop working 90 days after their build date. The journal shows
+# how long this one has left at every start ("client expires in 33 days"). After
+# that the service fails with exit status 10; `nix flake update nixpkgs` and a
+# rebuild bring a newer one.
 {
   keyFile,
   deviceName ? null,
@@ -66,6 +77,15 @@ let
       echo "spotify-soloist: API key file $key_file is empty" >&2
       exit 1
     fi
+
+    waiting=
+    until ${lib.getExe pkgs.getent} ahosts apresolve.spotify.com > /dev/null; do
+      if [[ -z "$waiting" ]]; then
+        echo "spotify-soloist: waiting for the network"
+        waiting=1
+      fi
+      ${pkgs.coreutils}/bin/sleep 2
+    done
 
     exec ${lib.getExe pkgs.soloist} --api-key "$api_key" ${lib.escapeShellArgs args}
   '';
@@ -135,6 +155,8 @@ in
       ExecStart = "${soloistService}";
       Restart = "on-failure";
       RestartSec = "5s";
+      # Status 10 means that the build has expired; a restart cannot help.
+      RestartPreventExitStatus = 10;
     };
   };
 }

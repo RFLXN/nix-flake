@@ -39,7 +39,6 @@
   useSpotify = import ./spotify;
   useTauon = import ./tauon;
   useThunderbird = import ./thunderbird;
-  useVim = import ./vim;
   useVscode = import ./vscode;
   useWaylandUtils = import ./wayland-utils;
 }

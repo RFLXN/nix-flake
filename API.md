@@ -31,7 +31,7 @@ Typical host usage:
 - Persistence-aware modules write state to `persistPath` when explicitly passed, or fall back to the `defaultPersistPath` special argument. Hosts must provide `defaultPersistPath` (currently `"/persist"`); because second-stage module arguments cannot use fallback defaults for `specialArgs`, referencing a missing special argument triggers an evaluation error.
 - Many modules expect `username` to be provided via `specialArgs`.
 - Several modules require specific flake inputs to be passed through host `specialArgs`.
-- Hyprland modules that take the `hyprLua` helper require `modules.desktop.hyprland.useHyprland` in the same host, which injects `_module.args.hyprLua`. This applies to all `hyprland.keybinds.*` exports, `hyprland.useHyprlock`, `hyprland.useHyprshell`, `hyprland.wallpaper.useLinuxWallpaperEngine`, and `hyprland.windowRules.useHidden`.
+- Hyprland modules that take the `hyprLua` helper require `modules.desktop.hyprland.useHyprland` in the same host, which injects `_module.args.hyprLua`. This applies to all `hyprland.keybinds.*` exports, `hyprland.useHyprlock`, `hyprland.wallpaper.useLinuxWallpaperEngine`, and `hyprland.windowRules.useHidden`.
 
 Modules requiring flake inputs in `specialArgs`:
 
@@ -46,7 +46,6 @@ Modules requiring flake inputs in `specialArgs`:
 | `modules.programs.useAntigravity` | `antigravity-nix` |
 | `modules.programs.useCodex` | `codex-cli-nix` |
 | `modules.programs.useCodexDesktop` | `codex-desktop` |
-| `modules.programs.useFirefox { enableWidevine = true; }` | `aarch64-widevine` (only evaluated when `enableWidevine = true`) |
 | `modules.programs.gaming.ffxiv.useFFXIV` | `xivlauncher-rb` |
 | `modules.programs.gaming.ffxiv.useXivMitmClientRoutes` / `useXivMitmGateway` | `xivmitm-nix` |
 | `modules.services.useHomeManager` | `home-manager` |
@@ -142,12 +141,13 @@ modules = {
 
 - `nix.useCache {}`
   Adds the `claude-code.cachix.org` binary cache and its public key (`cache.nixos.org` remains enabled via the NixOS default).
+  Not currently imported by any host: it lets a third party sign any store path and only saves a smaller download of `claude-code`, which takes seconds to build.
 
 - `nix.useExperimentalFeatures {}`
   Enables the `nix-command` and `flakes` experimental features.
 
 - `nix.useGc { dates, options ? "--delete-older-than 30d" }`
-  Enables automatic garbage collection on the specified `dates` schedule. `options` is passed to `nix-collect-garbage`: the default removes profile generations older than 30 days, whereas `""` collects only unreferenced store paths.
+  Enables automatic garbage collection on the specified `dates` schedule. `options` is passed to `nix-collect-garbage`: the default removes profile generations older than 30 days, whereas `""` collects only unreferenced store paths. Each run is delayed by up to 10 minutes, so that one caught up after a boot rarely starts during the boot itself.
 
 - `nix.useOptimise { dates }`
   Enables automatic Nix store optimization on the specified `dates` schedule.
@@ -167,8 +167,8 @@ modules = {
   Enables the NixOS stateful firewall and trusts all incoming traffic on the specified interfaces.
 
 - `useImpermanence { rootUuid, persistPath ? null, directories ? [], files ? [], enableWipeRoot ? true }`
-  Enables `impermanence` and persists `/home`, `/var/log`, `/var/lib/nixos`, `/var/lib/systemd/coredump`, `/var/lib/systemd/timers`, `/etc/machine-id`, plus any extra `directories` and `files`.
-  When `enableWipeRoot` is true, an initrd service resets `@root` from `@root-blank` on boot and logs diagnostics to `/persist/log/wipe-root.log` on the root filesystem's `@persist` subvolume (`rootUuid`), regardless of `persistPath`. Rather than deleting the previous `@root` immediately, it moves the subvolume to `old_roots/<timestamp>` at the Btrfs top level and prunes snapshots older than 30 days. If `@root-blank` is absent, the existing `@root` is left intact.
+  Enables `impermanence` and persists `/home`, `/var/log`, `/var/lib/nixos`, `/var/lib/systemd/coredump`, `/var/lib/systemd/timers`, `/etc/machine-id`, plus any extra `directories` and `files`. On a new installation it also creates the home directory of `username` in the still empty `/home`; an existing one keeps its owner and mode.
+  When `enableWipeRoot` is true, an initrd service resets `@root` from `@root-blank` on boot and logs diagnostics to `/persist/log/wipe-root.log` on the root filesystem's `@persist` subvolume (`rootUuid`), regardless of `persistPath`. Rather than deleting the previous `@root` immediately, it moves the subvolume to `old_roots/<timestamp>` at the Btrfs top level (normally the time that root was booted) and deletes it at the first boot more than 30 days after the move. If `@root-blank` is absent, the existing `@root` is left intact.
   Persisting `/var/lib/systemd/timers` preserves last-run timestamps for `Persistent=true` timers (such as `nix.gc` and `nix.optimise`) so missed schedules catch up after boot. The root-wipe unit is ordered after `systemd-hibernate-resume.service` so waking from hibernation resumes normally instead of wiping the root subvolume.
 
 - `useMe { hashedPassword ? null, hashedPasswordFile ? null, rootHashedPassword ? null, rootHashedPasswordFile ? null, extraGroups ? [] }`
@@ -183,7 +183,8 @@ modules = {
 
 - `useSuspendUsbOnShutdown { exclude ? [], timeout ? 5 }`
   Puts every USB device into USB suspend when the machine powers off, as Windows does, so devices kept on 5 V standby power turn off their LEDs and USB DACs enter standby (charging over VBUS continues). Linux otherwise only halts the xHCI controllers, leaving devices in their working state through S5.
-  Runs as the `ExecStop` of the `suspend-usb-on-shutdown` oneshot, ordered (without default dependencies) before `user.slice` and `systemd-user-sessions.service` so it stops after every user manager, session (compositor, PipeWire), and display manager has exited. It acts only while `poweroff.target` or `halt.target` is queued, leaving devices alone on reboot. It sets each device's `power/autosuspend_delay_ms` to 0 and `power/control` to `auto`, then waits up to `timeout` seconds for them to report `suspended` and logs any that stay awake.
+  Runs as the `ExecStop` of the `suspend-usb-on-shutdown` oneshot, ordered (without default dependencies) before `user.slice` and `systemd-user-sessions.service` so it stops after every user manager, session (compositor, PipeWire), and display manager has exited, and after `systemd-journal-flush.service` so its result still reaches the persistent journal. It acts only while `poweroff.target` or `halt.target` is queued, leaving devices alone on reboot. It sets each device's `power/autosuspend_delay_ms` to 0 and `power/control` to `auto`, then waits up to `timeout` seconds for them to report `suspended` and logs any that stay awake.
+  Devices with a disk stay awake: the SCSI layer holds them active, and it may still be mounted at that point. They are not waited for, and neither are hubs, which suspend once everything below them has.
   `exclude` lists lowercase `"vendor:product"` IDs (as printed by `lsusb`) to leave awake.
   Assertions: `exclude` must contain only such IDs, and `timeout` must be a positive integer.
 
@@ -218,7 +219,7 @@ modules = {
 ```
 
   `name` matches every device whose name contains it (as printed by `openrgb --list-devices`), so one `"ENE DRAM"` entry covers all matching memory modules. At least one of `mode` or `colors` is required. Mode names come from `openrgb --list-detailed` (for example `"off"`, `"static"`, `"breathing"`, `"rainbow"`, `"direct"`). In per-LED modes such as `"direct"`, the last colour fills the remaining LEDs.
-  The OpenRGB CLI exits successfully on most mistakes, so the oneshot also fails when OpenRGB prints an error (unknown device, mode, or zone). Failed runs retry every 10 seconds up to six times, which covers controllers that probe late at boot. Check status via `journalctl -u openrgb-apply`.
+  The OpenRGB CLI exits successfully on most mistakes, so the oneshot also fails when OpenRGB prints an error (unknown device, mode, or zone). A run that hangs is stopped after 30 seconds. Failed runs are repeated after 10 seconds, up to six attempts in total, which covers controllers that probe late at boot. Check status via `journalctl -u openrgb-apply`.
   `waitForHidDevices` lists USB HID controllers as `"vvvv:pppp"` (lowercase hex, as printed by `lsusb`). The oneshot waits for up to 15 seconds until each of them has a `hidraw` node before it starts OpenRGB, which avoids a failed first run and the 10-second retry for a controller that the USB bus enumerates late. Entries in any other form are rejected by an assertion.
   `reapplyOnResume` restarts the oneshot after waking from suspend or hibernation (through `powerManagement.resumeCommands`), since controllers may fall back to their default effect and a resume from hibernation does not rerun boot-time units.
   `enableUserAccess` installs OpenRGB and its udev rules so the logged-in user can run the GUI or CLI without root to explore devices and modes; those rules grant that user access to every I2C/SMBus adapter. Changes made there last only until `openrgb-apply` runs again.
@@ -231,8 +232,9 @@ modules = {
 
 - `useGreetd { enableRegreet ? false, regreetCompositor ? "hyprland", regreetPrimaryMonitor ? null, enableAutoLogin ? false, autoLoginSession ? "uwsm-hyprland", enableSilentSession ? enableAutoLogin, waitForBootJobs ? true }`
   Configures `greetd` for either Regreet or automatic login. If both are enabled, autologin takes precedence and Regreet is bypassed, leaving `regreetCompositor` and `regreetPrimaryMonitor` unused.
-  Autologin intentionally skips a greeter so the desktop shell's own lock screen (such as DMS with `lockAtStartup`) serves as the initial authentication prompt. Because the autologin command is wired to both `initial_session` and `default_session` with `services.greetd.restart` enabled, logging out or restarting `greetd` immediately starts a new session.
-  Note that the first login after boot (`initial_session`) runs as a standard `logind` user session and supports `logind` lock integration (`loginctl lock-session`, lid-close locking, and shell lock hooks). Subsequent logins after a logout run through `default_session`, which `greetd` registers under the `greeter` session class and therefore cannot be locked via `logind` until the next reboot.
+  Autologin intentionally skips a greeter so the desktop shell's own lock screen (such as DMS with `lockAtStartup`) serves as the initial authentication prompt. When the session ends, whether through a logout or a crash, a new one starts immediately: `default_session` only runs `true`, which makes `greetd` exit, and `services.greetd.restart` starts it again.
+  Every login runs as `initial_session`, a standard `logind` user session that supports `logind` lock integration (`loginctl lock-session`, lid-close locking, and shell lock hooks). `greetd` uses it only once per boot, so the module removes `/run/greetd.run`, the file it remembers this by, before each start. After five starts within 60 seconds, for example because the compositor crashes at startup, systemd gives up and `greetd.service` stays failed; log in on another TTY (Ctrl+Alt+F2) and start it by hand (`sudo systemctl restart greetd`).
+  The built-in `"uwsm-hyprland"` session runs `Hyprland` itself instead of `start-hyprland`, whose watchdog answers a crash with a new Hyprland in safe mode: without the user's configuration, inside the old session, and impossible to unlock if the screen was locked. The module therefore also sets Hyprland's `misc.disable_watchdog_warning`. To start safe mode by hand, run `Hyprland --safe-mode` on another TTY.
   `autoLoginSession` accepts `"uwsm-hyprland"`, `"hyprland"`, or a custom session command string. `enableSilentSession` wraps the built-in `"uwsm-hyprland"` and `"hyprland"` commands to clear the TTY and route output to the systemd journal via `systemd-cat`; custom session strings and Regreet are not wrapped.
   `waitForBootJobs = false` changes the `greetd` unit from `Type=idle` to `Type=simple`, so the session starts as soon as `greetd`'s own dependencies are ready instead of waiting (for up to 5 seconds) until every other boot job has been dispatched. The built-in `"uwsm-hyprland"` session then also passes `-g -1` to `uwsm start`, which otherwise holds the compositor back until the system reaches `graphical.target` (for up to 60 seconds); the `"hyprland"` session and custom session strings are not changed. Leave it enabled on hosts whose session depends on something that may still be coming up at that point, such as a GPU driver that is not loaded in the initrd.
   `regreetCompositor` accepts `"hyprland"`, `"cage"`, or a custom compositor command. The `"hyprland"` option launches `Hyprland -c /etc/greetd/hyprland.lua` (generated as Lua) and expects Hyprland to be installed by another module. `regreetPrimaryMonitor` (e.g., `{ name = "DP-3"; res = "1920x1080@200"; }`) applies only when `regreetCompositor = "hyprland"` and disables all other outputs while the greeter is active.
@@ -247,11 +249,15 @@ modules = {
   Configures Hyprland as the primary XDG desktop portal backend with an optional GTK fallback (`default = [ "hyprland" "gtk" ]`).
   This module only adds the Hyprland and GTK portal packages itself when `programs.hyprland.enable` is false, since the NixOS Hyprland module otherwise installs them automatically.
   When `useQtTheme = true`, installs the KDE portal and routes the file-chooser interface through KDE so file dialogs respect Qt/Kvantum theming.
+  When GNOME Keyring is enabled (`services.useKeyring`), routes the Secret interface to it, which provides sandboxed apps with their encryption key.
 
 ### `modules.desktop.defaultApps`
 
 - `defaultApps.useDefaultApps {}`
   Enables `xdg.mimeApps` in Home Manager.
+
+- `defaultApps.useDolphin {}`
+  Registers Dolphin as the default handler for folders, which VS Code would otherwise claim. Install Dolphin separately with `programs.useDolphin`.
 
 - `defaultApps.useFirefox { mimeTypes ? [ "application/pdf" "application/xhtml+xml" "x-scheme-handler/http" "x-scheme-handler/https" ] }`
   Registers Firefox as the default handler for the specified MIME types.
@@ -260,7 +266,7 @@ modules = {
   Registers Haruna as the default player for the repository's built-in list of audio and video MIME types.
 
 - `defaultApps.useKitty {}`
-  Installs a hidden `kitty-shellscript.desktop` entry (`kitty sh <file>`) and registers it as the default handler for shell scripts, executing scripts in a Kitty terminal rather than opening them in an editor.
+  Installs a hidden `kitty-shellscript.desktop` entry and registers it as the default handler for shell scripts. Opening a script shows its path in a Kitty terminal and runs it with `sh` after confirmation with `y`, rather than opening it in an editor. The confirmation is there because browsers and file managers also pass downloaded scripts to the default handler.
 
 - `defaultApps.useLibreOffice {}`
   Registers LibreOffice applications as the default handlers for common office and document MIME types.
@@ -316,12 +322,15 @@ modules = {
 - `hyprland.appearance { gapSize ? 5, borderSize ? 2, rounding ? 5, activeBorderColor ? "rgb(89b4fa)", inactiveBorderColor ? "rgb(585b70)", enableAnimations ? true, enableBlur ? true, activeOpacity ? 0.94, inactiveOpacity ? 0.86, fullscreenOpacity ? 1.0, blurSize ? 8, blurPasses ? 2 }`
   Applies the repository's default Hyprland window decoration, animation, dwindle, and scrolling layout settings.
 
-- `hyprland.useDankLinux { batteryChargeLimit ? null, clockAmPmBesideTime ? false, lockScreenPasswordField ? null, package ? null, session ? {}, settings ? {}, systemdTarget ? null, theme ? null }`
-  Enables DankMaterialShell (DMS) via Home Manager and declaratively manages its configuration. The `dms` user service always runs with `DMS_DISABLE_POLKIT=1` so DMS does not act as a polkit agent (use `hyprland.useHyprpolkit` instead).
-  - `batteryChargeLimit`: Accepts an integer from `50` to `100` (or `null` to leave hardware limits unmanaged). Sets DMS's `settings.batteryChargeLimit` and enables the `dms-battery-charge-limit` system oneshot service, which applies the threshold at boot and whenever the value changes during `nixos-rebuild switch`. The helper discovers batteries via sysfs (including `macsmc-battery`), writes to `charge_control_end_threshold` or `charge_stop_threshold`, and verifies the applied value. Batteries without either sysfs node are skipped; the service fails only if no supported battery is found or if a threshold cannot be verified (attempting to restore prior limits on failure). Failed runs retry every 10 seconds up to six times to accommodate late-probing drivers. Check status via `journalctl -u dms-battery-charge-limit`. This mechanism relies purely on native kernel/hardware thresholds without patching the DMS UI or running a userspace polling loop.
+- `hyprland.useDankLinux { batteryChargeLimit ? null, clockAmPmBesideTime ? false, enableDisplaySettings ? false, fixedSettings ? {}, lockScreenPasswordField ? null, package ? null, session ? {}, settings ? {}, systemdTarget ? null, theme ? null }`
+  Enables DankMaterialShell (DMS) via Home Manager. Its settings stay changeable in DMS, except for those fixed from Nix. The `dms` user service always runs with `DMS_DISABLE_POLKIT=1` so DMS does not act as a polkit agent (use `hyprland.useHyprpolkit` instead). Sets Hyprland's `misc.allow_session_lock_restore`, so that DMS can lock again when it is restarted while the session is locked.
+  - `batteryChargeLimit`: Accepts an integer from `50` to `100` (or `null` to leave hardware limits unmanaged). Fixes DMS's `batteryChargeLimit` setting (see `fixedSettings`) and enables the `dms-battery-charge-limit` system oneshot service, which applies the threshold at boot and whenever the value changes during `nixos-rebuild switch`. The helper discovers batteries via sysfs (including `macsmc-battery`), writes to `charge_control_end_threshold` or `charge_stop_threshold`, and verifies the applied value. Drivers may round the threshold to one the hardware supports: a lower result is accepted and logged, a higher one is a failure. MacBooks with newer firmware only have a fixed 80% limit, so `90` becomes `80` there; DMS keeps showing the configured value, so set `80` to make both match. Batteries without either sysfs node are skipped; the service fails only if no supported battery is found or if a threshold cannot be verified (attempting to restore prior limits on failure). Failed runs retry every 10 seconds up to six times to accommodate late-probing drivers. Check status via `journalctl -u dms-battery-charge-limit`. This mechanism relies purely on native kernel/hardware thresholds without patching the DMS UI or running a userspace polling loop.
   - `clockAmPmBesideTime`: When `true`, patches DMS's `DClockWidget.qml` so the digital clock face (used by the lock-screen clock with `style = "digital"`, and by digital desktop clock widgets) shows AM/PM on the same line as `hh:mm`, baseline-aligned to its right, instead of on a separate line below. The digits are then sized for one line fewer. When the face also shows seconds, the original layout is kept. The edits match upstream QML exactly, so the build fails if that code changes.
-  - `session`: Declaratively manages DMS session state (such as wallpaper paths) in `~/.local/state/dms/session.json`.
-  - `theme`: Writes the provided attribute set to `~/.config/dms/themes/<id>/theme.json` (where `<id>` is `theme.id`; missing `id` fails evaluation) and overrides `settings.currentThemeName` and `settings.customThemeFile` to point to that file.
+  - `settings`: The starting point for `~/.config/dms/settings.json`. It is written only when that file does not exist yet (or is a link left by an older configuration); after that the file belongs to DMS, and later changes to `settings` have no effect on the machine. To start over, delete the file and activate the configuration again. Include `configVersion`, the DMS settings schema the keys belong to.
+  - `fixedSettings`: Settings that always have the value given here. They go into the read-only `~/.config/dms/config.d/90-nix.json`, which DMS reads after `settings.json`. A change made in DMS then lasts at most until it restarts, and the settings window reports it as not saved. Lock settings (`lockAtStartup`, `lockBeforeSuspend`, `loginctlLockIntegration`, `acLockTimeout`, `batteryLockTimeout`, and the others DMS allows) are also written to `/etc/dms/cli-policy.json`, so DMS refuses to change them at all. Only whole top-level keys can be fixed, for example all of `barConfigs`. The build fails for a key that DMS does not know, such as one renamed by an update. Assertion: `configVersion` is not allowed here.
+  - `enableDisplaySettings`: Lets the display page of DMS manage the monitors. DMS writes `~/.config/hypr/dms/outputs.lua`, and Hyprland loads it after the `monitors` of `useHyprland`, which stay in effect for everything DMS has not changed. To return to them, empty that file and run `hyprctl reload`. When the option is first turned on, an existing `outputs.lua` that Hyprland did not use before is renamed to `outputs.lua.unused`. Other compositor pages of DMS (layout, cursor, input) have no effect, because Nix manages those settings.
+  - `session`: Writes DMS session state (such as `wallpaperPath`) to `~/.local/state/dms/session.json`. DMS keeps all of its runtime state in that file (wallpaper, do-not-disturb, night mode, hidden tray icons, dock pins, and more), and declaring any of it makes the whole file a read-only store link, so nothing changed in the shell survives a restart. No host sets it; choose the wallpaper once in DMS instead (`dms ipc call wallpaper set <path>`).
+  - `theme`: Writes the provided attribute set to `~/.config/dms/themes/<id>/theme.json` (where `<id>` is `theme.id`; missing `id` fails evaluation) and makes it the initial theme (`currentThemeName` and `customThemeFile` in `settings`). Another theme can be chosen in DMS.
   - `lockScreenPasswordField`: When non-null, patches DMS's `LockAuthWidget.qml` (split out from `LockScreenContent.qml` in DMS 1.7) to customize the password input row's `width`, `height`, `radius`, `backgroundColor`, `backgroundOpacity`, `borderColor`, `focusBorderColor`, and `showLockIcon`. Only the input field row itself is modified, leaving the surrounding ring, avatar, feedback row, screen-width constraints, and style-dependent visibility untouched. Any non-null attribute set patches all eight properties, filling omitted keys from module defaults (`width = 380`, `height = 60`, `radius = 18`, `backgroundColor = "#181818"`, `backgroundOpacity = 0.9`, `borderColor = "#ffffff"`, `focusBorderColor = "#ffffff"`, `showLockIcon = true`) rather than upstream defaults. `width` and `height` must be positive numbers, `radius` non-negative, `backgroundOpacity` between `0` and `1`, colors strings, and `showLockIcon` a boolean. The build fails loudly if upstream QML expressions change; the only exception is the colour name in the background expression, which upstream has renamed before (`surfaceContainerHigh`, then `chipSurface`), so that line is matched by its shape and must still match exactly once.
 
 - `hyprland.useDarkMode { qtUseGtkPlatformTheme ? true }`
@@ -342,9 +351,6 @@ modules = {
 
 - `hyprland.useHyprpolkit {}`
   Enables `hyprpolkitagent`.
-
-- `hyprland.useHyprshell { modifier ? "alt" }`
-  Enables Hyprshell, starts `hyprshell run` from Hyprland's `hyprland.start` event, and configures the window switcher. The daemon is launched through `uwsm app`, so it runs in a scope of its own under `background-graphical.slice` rather than in the compositor's unit.
 
 - `hyprland.useTrayBridge {}`
   Enables `snixembed`.
@@ -377,13 +383,10 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
   Binds `kitty`.
 
 - `hyprland.keybinds.useGsrSaveReplay { key ? "ALT, F9" }`
-  Binds `gsr-save-replay`.
+  Binds `gsr-save-replay` (provided by `services.useGpuScreenRecorder`).
 
 - `hyprland.keybinds.useAudioModeToggle { key ? "SUPER, A" }`
   Binds `audio-mode toggle` (provided by `services.pipewire.useAudioModes`).
-
-- `hyprland.keybinds.useScreenOff { key ? "SUPER SHIFT, O", delaySeconds ? 1 }`
-  Binds a delayed Lua `hl.dsp.dpms` toggle to turn displays off or on.
 
 - `hyprland.keybinds.useHyprshot { key ? "Print" }`
   Binds region screenshot capture to `<key>` and active-window capture to `Alt+<key>` (defaulting to `Print` and `Alt+Print`). Captures are copied directly to the clipboard without saving files to disk. Note that `key` takes a bare key name here; the module supplies the modifiers.
@@ -425,7 +428,7 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
   Assertion: the provided arguments must resolve to at least one wallpaper assignment.
 
 - `hyprland.wallpaper.useLinuxWallpaperEngine { wallpapers, fps ? 60 }`
-  Starts Linux Wallpaper Engine from Hyprland's Lua `hyprland.start` event and installs a restart helper script. Both launch it through `uwsm app`, so it runs in a scope of its own under `background-graphical.slice` rather than in the compositor's unit. Uses SDL's dummy audio driver in silent mode so muted wallpapers do not occupy a PipeWire sink.
+  Runs Linux Wallpaper Engine as the `linux-wallpaperengine` systemd user service, tied to `graphical-session.target` and in `background-graphical.slice`. It is started again 5 seconds after a crash, and whenever one of the listed displays is connected or switched on again, because the engine sets up its displays only when it starts. `restart-wallpaper` (also a desktop entry) restarts it by hand. Uses SDL's dummy audio driver in silent mode so muted wallpapers do not occupy a PipeWire sink.
   `wallpapers` takes a non-empty list of `{ screen = "DP-3"; wallpaper = "2798192282"; }` entries.
   Assertion: `wallpapers` must not be empty.
 
@@ -478,7 +481,7 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
   Installs `r2modman`.
 
 - `programs.gaming.useSteam { enableGamescope ? false, enableProtontricks ? false }`
-  Enables Steam alongside optional Gamescope and Protontricks support. When `enableGamescope = true`, also enables `services.ananicy` (`ananicy-cpp`) with a single `nice = -20` rule for Gamescope and no default ruleset.
+  Enables Steam alongside optional Gamescope and Protontricks support. When `enableGamescope = true`, Gamescope is installed both system-wide and inside Steam's environment, so `gamescope ... -- %command%` works in launch options. It runs at normal priority: the `cap_sys_nice` wrapper of `programs.gamescope.capSysNice` does not work inside Steam's container.
 
 - `programs.gaming.useWine { isWayland ? false }`
   Installs either the Wayland-enabled Wine build (`wineWow64Packages.waylandFull`) or the full X11 build (`wineWow64Packages.full`).
@@ -489,7 +492,7 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
   Installs Chromium webapp launchers for `Cactbot - Raidboss` and `Cactbot - Configuration`.
 
 - `programs.gaming.ffxiv.useFFXIV { enableFileSecret ? false, enableDotNetIPv6 ? true }`
-  Installs `xivlauncher-rb`, patching its desktop entry when requested to set `XL_SECRET_PROVIDER=file` and/or `DOTNET_SYSTEM_NET_DISABLEIPV6=1`.
+  Installs `xivlauncher-rb`, patching its desktop entry when requested to set `XL_SECRET_PROVIDER=file` and/or `DOTNET_SYSTEM_NET_DISABLEIPV6=1`. By default the launcher saves passwords in the desktop's keyring (`services.useKeyring`), and does not save them if there is none. `enableFileSecret = true` is for sessions without a keyring: it saves them unencrypted in `~/.local/share/dev.goats.xivlauncher/secrets.json`.
 
 - `programs.gaming.ffxiv.useMopiMopi {}`
   Installs a `mopimopi` launcher and desktop entry that opens the MopiMopi overlay in Chromium app mode.
@@ -520,8 +523,8 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
   Installs AyuGram Desktop.
 
 - `useClaudeCode { oauthTokenFile ? null }`
-  Applies the `claude-code` overlay, installs Claude Code, and configures its Home Manager module with a runtime `npx` status-line wrapper pinned to a specific `@owloops/claude-powerline` version. Enables `mutableSettings` so `~/.claude/settings.json` remains writable at runtime with declared settings merged in on activation.
-  `oauthTokenFile` is the path of a one-line token made by `claude setup-token`, for example `/persist/secrets/claude-token.key`. It is exported as `CLAUDE_CODE_OAUTH_TOKEN` through `environment.extraInit` (login shells and the desktop session) and a systemd user environment generator (user services, also those started at boot by lingering). The file is read at run time and never enters the Nix store; it should be owned by the primary user with mode `0400`, and users who cannot read it do not get the variable. A changed token applies from the next login. The variable takes precedence over the `/login` account, and such a token cannot start Remote Control or load claude.ai connectors; `env -u CLAUDE_CODE_OAUTH_TOKEN claude` uses the login instead.
+  Applies the `claude-code` overlay, installs Claude Code, and configures its Home Manager module with the `@owloops/claude-powerline` status line, which is fetched at a pinned version and hash and run with Node.js. Enables `mutableSettings` so `~/.claude/settings.json` remains writable at runtime with declared settings merged in on activation.
+  `oauthTokenFile` is the path of a one-line token made by `claude setup-token`, for example `/persist/secrets/claude-token.key`. The installed `claude` is wrapped to read it on every start and set `CLAUDE_CODE_OAUTH_TOKEN` for itself, so only Claude Code and the programs it runs have the token in their environment. This covers every caller that starts the installed `claude` (terminals, T3 Code), but not programs that bring their own copy, such as Claude Desktop, which uses its own sign-in. The file never enters the Nix store; it should be owned by the primary user with mode `0400`, and for users who cannot read it `claude` starts without the variable. A changed token applies from the next start of `claude`. A value that is already set is kept. The variable takes precedence over the `/login` account, and such a token cannot start Remote Control or load claude.ai connectors; `CLAUDE_CODE_OAUTH_TOKEN= claude` uses the login instead.
   Assertion: `oauthTokenFile` must be `null` or an absolute path string.
 
 - `useClaudeDesktop { withFhs ? true, enableWayland ? false, autostart ? false, passwordStore ? null }`
@@ -544,14 +547,14 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 - `useChrome {}`
   Installs Google Chrome.
 
-- `useChromium { commandLineArgs ? [], language ? "ko-KR", languageEnvironment ? null }`
-  Enables `programs.chromium` and installs a localized Chromium wrapper. Defaults to exporting `LANGUAGE=ko_KR:ko` and passing `--lang=ko-KR`; setting `language = null` disables both, while `languageEnvironment` can override the `LANGUAGE` environment variable directly.
+- `useChromium { commandLineArgs ? [], language ? "ko-KR", languageEnvironment ? null, enableWidevine ? false }`
+  Enables `programs.chromium` and installs a localized Chromium wrapper. Defaults to exporting `LANGUAGE=ko_KR:ko` and passing `--lang=ko-KR`; setting `language = null` disables both, while `languageEnvironment` can override the `LANGUAGE` environment variable directly. `enableWidevine = true` bundles `pkgs.widevine-cdm` for DRM-protected playback.
 
 - `useDirenv {}`
   Enables Direnv in Home Manager with Bash, Zsh, and `nix-direnv` integration.
 
 - `useDiscord {}`
-  Installs the stock Discord package (an XWayland/fcitx desktop-entry override for IME behavior is kept commented out in the module).
+  Installs Discord with an override that points it at the modules in the Nix store (`localModulesRoot`) and disables its updater, because Discord 1.0.171 no longer finds the modules where nixpkgs stages them. The override is temporary: drop it once NixOS/nixpkgs#596428 has reached `nixos-unstable`. An XWayland/fcitx desktop-entry override for IME behavior is kept commented out in the module.
 
 - `useDolphin { withSilentKdeDeps ? false }`
   Installs KDE Dolphin. When `withSilentKdeDeps = true`, wraps Dolphin with the KService, KDE CLI, and KIO dependencies required for working "Open With" associations outside Plasma while silencing cache-rebuild noise, and rewrites Dolphin's D-Bus (`org.freedesktop.FileManager1`) and systemd user service files so external activations (such as a browser's "Show in Folder") also use the wrapped binary.
@@ -563,7 +566,7 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
   Installs Fastfetch and generates its JSON configuration with `beforeModules` and `afterModules` prepended and appended around the repository's default module list.
 
 - `useFirefox { enableWidevine ? false }`
-  Enables Firefox. When `enableWidevine = true`, applies the `aarch64-widevine` overlay from `specialArgs` and sets `MOZ_GMP_PATH` to `pkgs.widevine-cdm-lacros` (hosts that leave `enableWidevine = false` do not need to pass the `aarch64-widevine` input).
+  Enables Firefox. `enableWidevine = true` points Firefox at `pkgs.widevine-cdm` (`MOZ_GMP_PATH` plus the matching preferences) for DRM-protected playback. It is meant for `aarch64-linux`; on `x86_64-linux` Firefox downloads Widevine itself.
 
 - `useGit { name, email }`
   Enables Git and Git LFS in Home Manager, configures the user's commit identity and default branch, and enables the GitHub CLI (`gh`) as the Git credential helper.
@@ -582,7 +585,7 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
   Installs K3b.
 
 - `useKcalc { enableWindowsAlias ? false }`
-  Installs KCalc and optionally adds a `calc` desktop entry alias.
+  Installs KCalc and optionally adds a `calc` desktop entry alias (`kcalc-alias.desktop`, because LibreOffice Calc already installs `calc.desktop`).
 
 - `useKitty {}`
   Installs Kitty and manages `kitty.conf` via Home Manager.
@@ -594,7 +597,7 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
   Installs LACT. When `enableDaemon = true`, enables `services.lact` (`lactd`) and persists `/etc/lact` to retain GPU fan curves and tuning profiles.
 
 - `useLibreOffice {}`
-  Installs a wrapped `libreoffice-qt` package that forces the Qt6 VCL backend and strips global Qt style overrides.
+  Installs a `libreoffice-qt` package whose `libreoffice` command, which its desktop entries start, always uses the Qt6 interface. Outside Plasma, LibreOffice would pick GTK. The look follows the global Qt theme.
 
 - `useMoonlight {}`
   Installs Moonlight Qt.
@@ -631,12 +634,6 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 
 - `useVscode {}`
   Installs VS Code.
-
-- `useVim { enableGui ? true }`
-  Configures Neovim via Home Manager and optionally installs the Neovide GUI with a Nerd Font, wired to launch the Home Manager Neovim build (`neovide` for the GUI, `nvim` in a terminal). Leaves `$EDITOR`, VS Code, and MIME associations unchanged; runtime state lives under standard XDG directories covered by `/home` persistence.
-  All plugins, Tree-sitter parsers, language servers, and formatters are provisioned declaratively through Nix rather than downloaded at runtime via Lazy or Mason. Built-in features include a file tree, project-wide search, completion, Git gutter and LazyGit integration, GitHub PR/issue management via Octo (reusing existing `gh` authentication), and manual formatting. Language servers cover JavaScript/TypeScript, Python, Java (`jdtls`, with isolated per-project writable caches), Nix, Lua, Bash, JSON, HTML/CSS, C/C++, Rust, and Go; editor tooling is appended to `PATH` so project environments can still supply their own runtimes.
-  Provides an IDE-like layout with clickable `File`/`Edit`/`View`/`Go`/`Code`/`Git`/`Help` menus, buffer tabs with dirty indicators, a persistent left sidebar (`Files`/`Git`/`Open`, toggled via `Alt+1`/`2`/`3`), floating path/choice dialogs, a bottom status bar and terminal, and a searchable command palette (`Ctrl+Shift+P`, `F4`, or via the `Help` menu; `rflxn-desktop` binds screen power to `Super+Ctrl+P` to avoid colliding with `Ctrl+Shift+P`). Closing a file preserves the sidebar layout and prompts to save, discard, or cancel. `Space` is the leader key, and `F1` opens the built-in quick-start guide.
-  In Neovide, buffers start in Insert mode with GUI-style keybindings (`Shift`+arrows and mouse drag for selection, `Ctrl+A`/`C`/`X`/`V`/`Z`/`Y` for select-all/clipboard/undo/redo, and `Ctrl+N`/`O`/`S`/`W`, `Ctrl+Tab`, `Ctrl+F`/`H` for file, tab, and search actions; `Esc` still enters Normal mode). Terminal `nvim` retains standard modal editing defaults.
 
 - `useWaylandUtils {}`
   Installs `wl-clipboard` and `wayland-utils`.
@@ -676,9 +673,9 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 
 - `services.pipewire.useAudioModes { hifiQuantum ? 1024, hifiMinQuantum ? 256, hifiMaxQuantum ? 2048, hifiStopUserServices ? [] }`
   Installs the `audio-mode` CLI (`audio-mode [gaming|hifi|toggle|status]`) and desktop entries (`Audio Mode: Gaming` and `Audio Mode: Hi-Fi`), sending a desktop notification whenever the active mode changes.
-  - **Gaming mode (default on login):** Uses the baseline PipeWire clock settings configured on the daemon (e.g., from `useLowLatency`) and keeps all background audio user services running.
+  - **Gaming mode (default after boot):** Uses the baseline PipeWire clock settings configured on the daemon (e.g., from `useLowLatency`) and keeps all background audio user services running.
   - **Hi-Fi mode:** Stops the user units listed in `hifiStopUserServices` (which should include any service holding a persistent audio stream, such as EasyEffects or GPU Screen Recorder) and relaxes the PipeWire clock to `hifiMinQuantum`–`hifiMaxQuantum` (with default `hifiQuantum`). With no persistent streams keeping the sink active, the output device goes idle between tracks and switches natively to each stream's sample rate (for any rate in `allowedRates`) without resampling.
-  Switching back to Gaming mode restores the baseline clock settings and restarts the stopped user services. Mode state is stored in `$XDG_RUNTIME_DIR` per login session; while Hi-Fi mode is active, a systemd drop-in condition prevents the stopped services from auto-restarting, and the `audio-mode` user unit reapplies the Hi-Fi clock settings if PipeWire restarts.
+  Switching back to Gaming mode restores the baseline clock settings and restarts the stopped user services. Mode state is stored in `$XDG_RUNTIME_DIR`: a reboot returns to Gaming mode, while a logout keeps the mode as long as the user's systemd manager keeps running (with lingering, which `services.useT3Code` enables, or when the next login follows within seconds). While Hi-Fi mode is active, a systemd drop-in condition prevents the stopped services from auto-restarting, and the `audio-mode` user unit reapplies the Hi-Fi clock settings if PipeWire restarts.
   Assertions: PipeWire must be enabled, `hifiMinQuantum <= hifiQuantum <= hifiMaxQuantum` must all be positive integers, and every entry in `hifiStopUserServices` must end in `.service`.
 
 ### Other `modules.services` exports
@@ -688,11 +685,13 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
   With `isRootless = true`, enables rootless Docker instead of the system daemon and exports `DOCKER_HOST` for the user. The system service is not started and `/var/lib/docker` is not persisted; rootless state lives under the user's home directory, and `isBtrfs` has no effect. The kernel modules that NixOS loads for the system daemon (`bridge`, `veth`, `br_netfilter`, `xt_nat`) are still loaded, because a rootless daemon cannot load them itself.
   Assertion: `containersAsService` needs the system daemon and cannot be combined with `isRootless = true`.
 
-- `useDeluge { authFile ? null, downloadDir ? null, webAuthFile ? null, webHost ? "0.0.0.0", webPort ? 8112, allowRemote ? false, persistPath ? null }`
-  Enables `deluged` and `delugeweb` in non-declarative mode under the primary user and group, leaves the firewall closed, and persists `/var/lib/deluge`. `downloadDir = null` defaults to `/home/${username}/data/torrents`.
-  On every start, `deluged` updates `core.conf` with `allow_remote = allowRemote` and the configured download directory, resetting any manual changes to those keys (`allowRemote = false` binds the daemon RPC port to loopback, which suffices for the local Web UI; set `true` for remote thin clients). If `authFile` is provided, it is copied to `/var/lib/deluge/.config/deluge/auth` on start.
-  If `webAuthFile` (a JSON file containing `pwd_salt` and `pwd_sha1`) is provided, `delugeweb` rewrites `web.conf` on every start with `webHost`, `webPort`, and the password hashes; without `webAuthFile`, only `webPort` is configured.
+- `useDeluge { authFile ? null, downloadDir ? null, incompleteDir ? null, webAuthFile ? null, webHost ? "0.0.0.0", webPort ? 8112, allowRemote ? false, persistPath ? null }`
+  Enables `deluged` and `delugeweb` in non-declarative mode under the primary user and group, leaves the firewall closed, and persists `/var/lib/deluge`. `downloadDir = null` defaults to `/home/${username}/data/torrents`. With `incompleteDir`, torrents download there and move to `downloadDir` once complete; torrents added before keep their directory.
+  On every start, `deluged` sets `allow_remote = allowRemote` and the configured download directory in `core.conf`, resetting any manual changes to those two keys and keeping all other settings (`allowRemote = false` binds the daemon RPC port to loopback, which suffices for the local Web UI; set `true` for remote thin clients). If `authFile` is provided, it is copied to `/var/lib/deluge/.config/deluge/auth` on start.
+  If `webAuthFile` (a JSON file containing `pwd_salt` and `pwd_sha1`) is provided, `delugeweb` sets `webHost`, `webPort`, and the password hashes in `web.conf` on every start and keeps its other settings; without `webAuthFile`, only `webPort` is configured.
+  If either file is missing or damaged, its Deluge backup (`core.conf.bak`, `web.conf.bak`) is used instead, or else Deluge's defaults.
   Assertion: setting a non-default `webHost` requires `webAuthFile`, as the listen address is written as part of the `webAuthFile` block.
+  `upnp` and `natpmp` are set to `false` in `core.conf`, so Deluge does not ask the router to open ports and depends on the peer connections it makes itself.
 
 - `useEasyEffects { preset ? "", extraPresets ? {} }`
   Enables the Home Manager EasyEffects user service and required system `dconf` support. State and presets live under the user's XDG directories (covered by `/home` persistence).
@@ -705,6 +704,7 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
   Runs a lightweight X11 desktop on a machine with no monitor: Xorg with Xfce under LightDM, logged in automatically as `username`. It targets apps that must live in a desktop session and be driven remotely, such as Claude Desktop computer use, which injects input through X11 XTEST.
   `output` names the DRM connector holding a dummy HDMI/DP plug (for example `"HDMI-A-2"`). The module then generates an EDID from `modeline` (1920x1080 at 60 Hz by default) through `hardware.display`, passes it as `drm.edid_firmware`, and forces the connector on with `video=<output>:e`, so the session runs on the real GPU even when the plug reports no EDID or a flaky hot-plug signal. With `output = null` the kernel's own detection is used.
   Screen blanking and DPMS are disabled in the X server, the Xfce screensaver and power manager are left out, and the `sleep`, `suspend`, `hibernate`, `hybrid-sleep`, and `suspend-then-hibernate` targets are disabled so the unattended session cannot suspend the machine.
+  LightDM runs without a greeter, so a session that ends (a logout, or a crash of the session or Xorg) is replaced by a new one within seconds. After three starts within 30 seconds systemd gives up and `display-manager.service` stays failed until it is started again by hand (`sudo systemctl restart display-manager`).
   `rdp = { samFile; port ? 3389; }` adds the `headless-gui-rdp` systemd user service, which runs FreeRDP's shadow server (`freerdp-shadow-cli`) on the existing display `:0` rather than starting a new session. It binds to `127.0.0.1` only, so clients reach it through an SSH tunnel such as `ssh -L 3389:localhost:3389 <host>`. FreeRDP is built without PAM, so clients authenticate with NLA against `samFile`, which must be readable by the user and hold lines produced by `winpr-hash -u <user> -p <password> -f sam`. The service is part of `graphical-session.target`, restarts on failure, and only starts when `samFile` exists.
   Assertions: `output` must be `null` or a non-empty string; `modeline` must be an XFree86 modeline without its name; `rdp` must be `null` or an attribute set with an absolute `samFile` path; `rdp.port` must be a valid TCP port.
 
@@ -716,7 +716,7 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
   Imports the Home Manager NixOS module, enables `useGlobalPkgs`, `useUserPackages`, and `programs.home-manager`, and configures file-backup handling.
 
 - `useKeyd { settings ? {} }`
-  Enables `keyd` and assigns `services.keyd.keyboards = settings`.
+  Enables `keyd` and assigns `services.keyd.keyboards = settings`. Also tells libinput, in `/etc/libinput/local-overrides.quirks`, to treat the virtual keyboard of `keyd` as built in, so that disabling the touchpad while typing keeps working on laptops. libinput reads the file when the session starts.
 
 - `useKeyring { unlockPamServices ? [], enableSeahorse ? false, enableSshAgent ? true, unencryptedLoginKeyring ? false }`
   Enables GNOME Keyring as the Secret Service (`org.freedesktop.secrets`) used by browsers, Electron apps, git credential helpers, and IDEs. The NixOS module already adds `pam_gnome_keyring` to the `login` PAM service, so any service that includes `login` (for example greetd) starts the daemon at login.
@@ -741,15 +741,17 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 
 - `useSpotifySoloist { keyFile, deviceName ? null, initialVolume ? null, pipewireDevice ? null, cacheSize ? null, websocketAddress ? null, verbose ? false, extraArgs ? [] }`
   Runs Spotify Soloist (headless Spotify Connect receiver) as a `spotify-soloist` systemd user service bound to `graphical-session.target` so audio routes through the user's PipeWire session (bypassing the upstream `services.soloist` NixOS module, which requires system-wide PipeWire). Also installs the `soloist` CLI (`soloist ctl`).
-  Reads the Soloist developer API key from `keyFile` at service startup (must be readable by the primary user) and defaults `deviceName` to `networking.hostName`. Runtime state and cache live under `~/.local/share/soloist` and `~/.cache/soloist` (covered by `/home` persistence).
+  Reads the Soloist developer API key from `keyFile` at service startup (must be readable by the primary user) and defaults `deviceName` to `networking.hostName`. The client logs in only once, so the service first waits, without a time limit, until Spotify's servers resolve. Runtime state and cache live under `~/.local/share/soloist` and `~/.cache/soloist` (covered by `/home` persistence).
   Assertions: `keyFile` must be an absolute path string (Nix path literals are rejected), the resolved device name must be a non-empty string, `initialVolume` must be `0`–`100`, `pipewireDevice` must be `null` or a non-empty string, `cacheSize` must be `0` or `>= 100`, `websocketAddress` must match `ADDR:PORT`, `verbose` must be a boolean, `extraArgs` must be a list of strings, and PipeWire must be enabled.
+  Spotify's builds stop working 90 days after their build date, so `nixpkgs` has to be updated before that. The journal shows the days left at every start (`journalctl --user -u spotify-soloist`); an expired build ends with exit status 10 and is not restarted.
 
 - `useSsh { persistPath ? null, allowPasswordLogin ? false }`
-  Enables OpenSSH, disables root login, and persists host keys. `allowPasswordLogin` controls both `PasswordAuthentication` and `KbdInteractiveAuthentication` (`false` enforces key-only authentication).
+  Enables OpenSSH, disables root login, and persists every key in `services.openssh.hostKeys`. `allowPasswordLogin` controls both `PasswordAuthentication` and `KbdInteractiveAuthentication` (`false` enforces key-only authentication).
 
 - `useSyncthing { devices ? {}, folders ? {}, serviceLevel ? "user", webHost ? "127.0.0.1", webPort ? 8384, persistPath ? null }`
   Enables Syncthing either as a Home Manager user service (`serviceLevel = "user"`) or as a NixOS system service running under the primary user (`serviceLevel = "system"`, which creates and persists `/var/lib/syncthing`; any other `serviceLevel` fails evaluation).
   The Web GUI binds to loopback by default; configure GUI credentials inside Syncthing before exposing `webHost`, as this module does not declare GUI authentication.
+  It does not ask the router to open ports (`natEnabled = false`, which also turns off STUN): devices find each other on the LAN, and elsewhere connect over Tailscale or a relay. With `serviceLevel = "user"`, Home Manager resets every other global Syncthing option changed in the Web GUI to its default on each start.
   `devices` and `folders` are forwarded to Syncthing's declarative settings, where `folders` entries have the form:
 
 ```nix
@@ -766,7 +768,7 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 
 - `useT3Code { port ? 3773, tailnetAccess ? "http", defaultPermissionMode ? "auto", enableConnect ? false, enableDesktopApp ? false }`
   Runs the T3 Code server, which drives the coding agents installed on the host (Claude Code, Antigravity, Codex) from a browser, the desktop app, or a phone. The package comes from the `nixpkgs-t3code` flake input, wrapped with the host's own `chromium`, `cloudflared`, `gh`, and `git`.
-  The server is the `t3code` systemd user service of the primary user, who gets lingering enabled so that it starts at boot. It uses that user's logins and finds the agent CLIs on the system and user profiles (expects `programs.useClaudeCode`, `programs.useAntigravity`, or `programs.useCodex` on the host). Antigravity needs its own sign-in inside T3 Code. After a rebuild that changes the service, run `systemctl --user restart t3code`.
+  The server is the `t3code` systemd user service of the primary user, who gets lingering enabled so that it starts at boot. It uses that user's logins and finds the agent CLIs on the system and user profiles (expects `programs.useClaudeCode`, `programs.useAntigravity`, or `programs.useCodex` on the host). Antigravity needs its own sign-in inside T3 Code. A rebuild does not restart it, because that would interrupt the agents: when `nixos-rebuild switch` lists `t3code.service` under "NOT restarting", run `systemctl --user restart t3code` once they are idle. Until then the old server keeps its version, port, and policy, so turning `enableConnect` off, for example, only takes effect with the restart.
   The server listens on `127.0.0.1:port` only. `tailnetAccess` publishes it through Tailscale Serve with the `t3code-tailnet` system service: `"http"` on `port`, `"https"` on 443 (needed by `app.t3.codes`, and requires HTTPS certificates to be enabled for the tailnet), or `null` for no remote access. `t3-pair-tailnet` prints a one-time link to pair a device over that address and passes its arguments on to `t3 auth pairing create`.
   `/etc/t3code/policy.json` sets the permission mode that new threads start with (`defaultPermissionMode`, which can still be changed per thread), turns off telemetry and self-updates, and blocks T3 Connect unless `enableConnect = true`.
   `enableConnect` allows T3 Connect, which reaches the server through a T3 account and a Cloudflare tunnel rather than the tailnet; phone push notifications only work through it. nixpkgs builds T3 Code without the public identifiers this needs, so the option rebuilds the package locally with the ones in upstream's `.env.example`. To turn it on, run `t3 connect link` on the host, then `systemctl --user restart t3code`, and check with `t3 connect status`. Do not run `t3 connect` or `t3 up` on their own, because they install a separate background service. Every device signed in to the account can control the host, unless "Require approval for new devices" is on.
@@ -777,13 +779,14 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 - `useTailscale { persistPath ? null, enableSystemTray ? false, openFirewall ? false }`
   Enables Tailscale, optionally opens its UDP port in the firewall, optionally starts a user system-tray service (`--operator=${username}`), and persists `/var/lib/tailscale`.
 
-- `useTossAssistant { tokenFile, host ? "0.0.0.0", port ? 7881, openFirewall ? false, enableChat ? true, enableClaudeCode ? true, enableAgy ? false, defaultProvider ? "claude-code", defaultModel ? null, defaultEffort ? "low", voiceModel ? null, voiceThreads ? 4, voiceInt8Bert ? true, voiceLength ? 1.0, persistPath ? null }`
+- `useTossAssistant { tokenFile, host ? "0.0.0.0", port ? 7881, openFirewall ? false, enableChat ? true, enableClaudeCode ? true, enableAgy ? false, defaultProvider ? "claude-code", defaultModel ? null, defaultEffort ? "low", voiceModelPath ? null, voiceThreads ? 4, voiceInt8Bert ? true, voiceLength ? 1.0, persistPath ? null }`
   Imports `nixosModules.toss-assistant` from the `toss-connector` flake input and enables `services.toss-assistant`, the server side of the TOSS deck's assistant: it finds the face in the deck's front camera frames and, with `enableChat`, relays the chat of the deck and the toss-connector web console to an LLM.
   The service runs as the primary user so the chat providers use that user's logins: Claude Code (`enableClaudeCode`, expects `programs.useClaudeCode` on the host) and the Antigravity CLI (`enableAgy`, expects `programs.useAntigravity`, which provides `/run/current-system/sw/bin/agy`). `defaultProvider` (`"claude-code"` or `"agy"`), `defaultModel` and `defaultEffort` (`"low"` to `"max"`) apply until a choice is made from the chat window.
   `tokenFile` is the shared token file (one line, the same value as `token` in the deck's `assistant.json`); it is read through systemd `LoadCredential` and never copied to the Nix store. Clients are checked against that token only and connect over plain `ws://`, so the port should stay inside a trusted network.
-  `voiceModel` enables speech: the server synthesizes the replies with a Style-Bert-VITS2 model and streams audio and per-character timestamps to the chat window. It is the absolute path of the folder exported by the upstream `sbv2_export.py` (`manifest.json`, `*.onnx`, `tokenizer/`), kept on the host rather than in the Nix store; `null` leaves speech off. `voiceThreads` sets the CPU threads of the speech model, `voiceInt8Bert` selects the int8-quantized BERT (faster on the CPU, slightly different intonation), and `voiceLength` scales the speaking length (larger is slower).
-  Persists `/var/lib/toss-assistant` (chat history, memory, provider choice, and a voice model placed under it), owned by the primary user.
-  Assertions: `tokenFile` must be an absolute path; `voiceModel` must be null or an absolute path and needs `enableChat`. The upstream module adds its own: the default provider must be enabled, and chat needs at least one provider.
+  `voiceModelPath` enables speech: the server synthesizes the replies and streams audio and per-character timestamps to the chat window. It is the absolute path of a folder that holds one folder per model: Style-Bert-VITS2 exports (upstream's `sbv2_export.py`), Qwen3-TTS ONNX folders (`qwen3_quantize.py`), and CTC alignment models (`ctc_export.py`). A single model folder also works. The backend and model are picked in the chat window. The models stay on the host rather than in the Nix store and must be readable by the primary user; `null` leaves speech off.
+  `voiceThreads` sets the CPU threads of the speech and alignment models. Two options apply to Style-Bert-VITS2 only: `voiceInt8Bert` selects the int8-quantized BERT (faster on the CPU, slightly different intonation), and `voiceLength` scales the speaking length (larger is slower).
+  Persists `/var/lib/toss-assistant` (chat history, memory, provider and voice choices, and any voice models placed under it), owned by the primary user.
+  Assertions: `tokenFile` must be an absolute path; `voiceModelPath` must be null or an absolute path and needs `enableChat`. The upstream module adds its own: the default provider must be enabled, and chat needs at least one provider.
 
 - `useTossConnector { autostart ? true, enableConsole ? true, path ? [], settings ? null }`
   Imports the NixOS module from the `toss-connector` flake input (the touch-oriented-stream-shell repository) and enables `programs.toss-connector`, the PC-side daemon and CLI that links this machine to a TOSS deck.
@@ -820,13 +823,15 @@ The following files are internal implementation details and are not exported und
 - `modules/services/syncthing/system-service.nix` and `modules/services/syncthing/user-service.nix`
   Internal branches selected by `useSyncthing` based on `serviceLevel`.
 
-Non-Nix assets read by their neighboring modules are also internal: `dank-linux/battery-charge-limit.py`, `hyprshell/styles.css`, and `window-rules/hidden.lua` under `modules/desktop/hyprland`; and `claude-code/claude-powerline.json`, `kitty/kitty.conf`, `shell/zsh/p10k.zsh`, and `vim/{init,layout,gui}.lua` under `modules/programs`.
+Non-Nix assets read by their neighboring modules are also internal: `dank-linux/battery-charge-limit.py` and `window-rules/hidden.lua` under `modules/desktop/hyprland`; and `claude-code/claude-powerline.json`, `kitty/kitty.conf`, and `shell/zsh/p10k.zsh` under `modules/programs`.
 
 ## Current API Constraints
 
 - `services.useSyncthing.persistPath` only takes effect when `serviceLevel = "system"`.
-- `hyprland.useHyprlock`, `hyprland.useHyprshell`, all `hyprland.keybinds.*` modules, `hyprland.wallpaper.useLinuxWallpaperEngine`, and `hyprland.windowRules.useHidden` require `hyprland.useHyprland` in the same host.
+- `hyprland.useHyprlock`, all `hyprland.keybinds.*` modules, `hyprland.wallpaper.useLinuxWallpaperEngine`, and `hyprland.windowRules.useHidden` require `hyprland.useHyprland` in the same host.
 - `hyprland.keybinds.useDankLinuxLauncher` with `package = null` requires `hyprland.useDankLinux`.
+- `hyprland.keybinds.useAudioModeToggle` and `hyprland.keybinds.useGsrSaveReplay` bind commands installed by `services.pipewire.useAudioModes` and `services.useGpuScreenRecorder`; without those modules the keys do nothing.
+- `services.useT3Code` requires `services.useTailscale` unless `tailnetAccess = null`.
 - `services.useDeluge.webHost` only takes effect when `webAuthFile` is set.
 - `hardware.useAmdGpu` does not enable `hardware.graphics`; import `hardware.useGraphics` alongside it.
 - `qt.theme.useRosePine`'s `kvantum*` arguments only take effect when `useOverlay = true`.

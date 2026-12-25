@@ -2,10 +2,12 @@
   commandLineArgs ? [],
   language ? "ko-KR",
   languageEnvironment ? null,
+  enableWidevine ? false,
 }:
 { lib, pkgs, ... }:
 let
   chromiumBase = pkgs.chromium.override {
+    enableWideVine = enableWidevine;
     commandLineArgs =
       commandLineArgs
       ++ lib.optionals (language != null) [ "--lang=${language}" ];

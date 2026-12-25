@@ -1,19 +1,18 @@
 { }:
 { pkgs, ... }:
 let
-  libreofficeDefaultTheme = pkgs.symlinkJoin {
-    name = "libreoffice-qt-default-theme";
+  libreofficeQt = pkgs.symlinkJoin {
+    name = "libreoffice-qt-interface";
     paths = [ pkgs.libreoffice-qt ];
     nativeBuildInputs = [ pkgs.makeWrapper ];
     postBuild = ''
-      # Force LO to use Qt6 backend while bypassing global qtct/kvantum overrides.
+      # Outside Plasma, LibreOffice picks its GTK interface unless told otherwise.
+      # The Qt interface follows the global Qt theme (qt6ct, Kvantum).
       wrapProgram $out/bin/libreoffice \
-        --set SAL_USE_VCLPLUGIN qt6 \
-        --set QT_QPA_PLATFORMTHEME qt6ct \
-        --unset QT_STYLE_OVERRIDE
+        --set SAL_USE_VCLPLUGIN qt6
     '';
   };
 in
 {
-  environment.systemPackages = [ libreofficeDefaultTheme ];
+  environment.systemPackages = [ libreofficeQt ];
 }

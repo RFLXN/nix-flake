@@ -1,16 +1,20 @@
 { enableWidevine ? false }:
-# aarch64-widevine is only looked up when enableWidevine is set, so hosts that
-# leave it off do not have to pass the input.
-{ pkgs, lib, aarch64-widevine, ... }: {
+{ pkgs, lib, ... }: {
   programs.firefox = {
     enable = true;
+
+    # Mozilla offers no Widevine download for aarch64-linux, so point Firefox at
+    # the copy from nixpkgs and keep it from looking for updates.
+    autoConfig = lib.mkIf enableWidevine ''
+      pref("media.gmp-widevinecdm.version", "system-installed");
+      pref("media.gmp-widevinecdm.visible", true);
+      pref("media.gmp-widevinecdm.enabled", true);
+      pref("media.gmp-widevinecdm.autoupdate", false);
+      pref("media.eme.enabled", true);
+    '';
   };
 
-  nixpkgs.overlays = lib.mkIf enableWidevine [
-    aarch64-widevine.overlays.default
-  ];
-
   environment.variables = lib.mkIf enableWidevine {
-    MOZ_GMP_PATH = "${pkgs.widevine-cdm-lacros}/gmp-widevinecdm/system-installed";
+    MOZ_GMP_PATH = "${pkgs.widevine-cdm}/gmp-widevinecdm/system-installed";
   };
 }

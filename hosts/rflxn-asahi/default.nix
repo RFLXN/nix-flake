@@ -8,7 +8,6 @@
         inherit (inputs)
           impermanence
           home-manager
-          aarch64-widevine
           claude-code
           codex-cli-nix
           codex-desktop

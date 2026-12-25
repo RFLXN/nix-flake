@@ -81,23 +81,24 @@ This design keeps reusable modules agnostic of host names, makes per-machine dif
 
 - AMD `x86_64-linux` workstation and gaming desktop running Hyprland, UWSM, `greetd` autologin, DankMaterialShell, and a dual-monitor workspace layout.
 - Boots via EFI GRUB with Plymouth (without Secure Boot) on the latest `nixpkgs` kernel, configured with the `ntsync` kernel module, Btrfs impermanence, NetworkManager, zram, and AMD GPU overdrive.
-- Bundles desktop applications, development toolchains, Steam and Wine gaming utilities, EasyEffects, GPU Screen Recorder, FFXIV tooling, Syncthing, Tailscale, and T3 Code (server and desktop app).
-- Split across `desktop.nix`, `programs.nix`, `services.nix`, and `systems.nix` under [`hosts/rflxn-desktop`](./hosts/rflxn-desktop).
+- Bundles desktop applications, coding agents (Claude Code, Claude Desktop, Codex, and Antigravity), Steam and Wine gaming utilities, FFXIV tooling, EasyEffects, GPU Screen Recorder, and Spotify Soloist.
+- Runs rootless Docker, Syncthing, Tailscale, the TOSS connector, and T3 Code (server and desktop app).
+- Split across `desktop.nix`, `programs.nix`, `services.nix`, and `systems.nix` under [`hosts/rflxn-desktop`](./hosts/rflxn-desktop). `configuration.nix` imports them and holds the boot-time tuning for this machine's hardware.
 
 ### `rflxn-asahi`
 
 - Apple Silicon (`aarch64-linux`) laptop built on `nixos-apple-silicon`.
-- Runs Hyprland with DankMaterialShell on the built-in `eDP-1` display, complete with touchpad gestures and a `60 Hz`/`120 Hz` refresh-rate toggle.
+- Runs Hyprland with DankMaterialShell on the built-in `eDP-1` display, complete with touchpad gestures, a `60 Hz`/`120 Hz` refresh-rate toggle, and a 90% battery charge limit.
 - Boots with `systemd-boot` (retaining up to five generations) and uses Btrfs impermanence, NetworkManager Wi-Fi, zram, and a stateful firewall.
-- Includes Apple peripheral firmware, `aarch64` Widevine support, Syncthing, and Tailscale.
+- Loads Apple peripheral firmware from the EFI system partition at boot, and includes `aarch64` Widevine support, Claude Code, Codex (CLI and desktop app), Spotify Soloist, rootless Docker, Syncthing, and Tailscale.
 - Defined primarily in [`hosts/rflxn-asahi/configuration.nix`](./hosts/rflxn-asahi/configuration.nix).
 
 ### `rflxn-server`
 
 - Headless `x86_64-linux` server booting with `systemd-boot` and Btrfs impermanence.
-- Runs Docker, Cloudflare DDNS, OpenSSH, Samba, Deluge, Syncthing, Tailscale, Nginx reverse proxies, VS Code Server, the TOSS assistant server, and T3 Code (remote access to coding agents).
+- Runs Docker, Cloudflare DDNS, OpenSSH, Samba, Deluge, Syncthing, Tailscale, Nginx reverse proxies (Deluge, Syncthing, and the dcbot dashboard), VS Code Server, the TOSS assistant server, and T3 Code (remote access to Claude Code, Codex, and Antigravity).
 - Keeps an autologin Xfce session on its AMD iGPU through a dummy HDMI plug, where Claude Desktop runs for remote access and computer use. The session is shared over RDP on `127.0.0.1:3389` for SSH tunnels, and Firefox handles web links.
-- Serves as the XivMitm gateway for the desktop and the central Syncthing peer for all hosts.
+- Serves as the XivMitm gateway for the desktop and the central Syncthing peer for all hosts. It keeps files that another host overwrote or deleted in each folder's `.stversions` for 30 days; this is not a backup.
 - Defined in [`hosts/rflxn-server/configuration.nix`](./hosts/rflxn-server/configuration.nix).
 
 ## Build Requirements
@@ -112,16 +113,22 @@ This design keeps reusable modules agnostic of host names, makes per-machine dif
 To create the shared password hash file (untracked by Git):
 
 ```bash
-sudo install -d -m 0700 /persist/secrets
-mkpasswd -m sha-512 | sudo tee /persist/secrets/rflxn.hashedPassword >/dev/null
-sudo chmod 0600 /persist/secrets/rflxn.hashedPassword
+sudo install -d -m 0755 /persist/secrets
+mkpasswd -m sha-512 | sudo install -m 0600 /dev/stdin /persist/secrets/rflxn.hashedPassword
 ```
+
+The directory has to stay accessible because some services read their secret as the user, so each file is protected by its own mode. Unless noted otherwise below, a secret is owned by `root` with mode `0600`.
 
 ### `rflxn-desktop`
 
 Requires the common password secret and the host's storage layout. Its XivMitm client routing also expects gateway `192.168.100.100` on interface `eno1`.
 
-At runtime, the Spotify Soloist user service reads its developer API key from `/persist/secrets/spotify-soloist.key`. This file must be readable by the user, though it is not required at build time.
+At runtime, it also reads the following secrets. Neither is required at build time, but both must be readable by the user:
+
+| Path | Purpose |
+| --- | --- |
+| `/persist/secrets/claude-token.key` | Claude Code token from `claude setup-token` (one line), owned by `rflxn` with mode `0400`; without it, Claude Code uses its `/login` account |
+| `/persist/secrets/spotify-soloist.key` | Developer API key for the Spotify Soloist user service, owned by `rflxn` with mode `0400` |
 
 ```bash
 # Build only
@@ -133,32 +140,36 @@ sudo nixos-rebuild switch --flake .#rflxn-desktop
 
 ### `rflxn-asahi`
 
-Requires device-specific, non-redistributable Apple firmware at:
-
-```text
-hosts/rflxn-asahi/firmware/firmware.cpio
-```
-
-Copy this archive from the machine's EFI system partition after the Asahi installer generates it:
+Apple's peripheral firmware (Wi-Fi, Bluetooth, camera) is specific to the machine and may not be redistributed, so it is not part of the build. The initrd loads it on every boot from `vendorfw/firmware.cpio` on the EFI system partition, where the Asahi installer puts it. Check that the file is there before the first boot; without it, the system starts without Wi-Fi:
 
 ```bash
-install -m 0600 /boot/vendorfw/firmware.cpio \
-  hosts/rflxn-asahi/firmware/firmware.cpio
+ls -l /boot/vendorfw/firmware.cpio
 ```
 
-Because the firmware file is ignored by Git, pass an explicit `path:` flake reference so Nix includes the untracked archive without committing proprietary files:
+To update the firmware, run the Asahi installer from macOS, choose "Rebuild vendor firmware package", and boot NixOS again. No rebuild is needed.
 
 ```bash
 # Build only
-nix build 'path:.#nixosConfigurations.rflxn-asahi.config.system.build.toplevel'
+nix build .#nixosConfigurations.rflxn-asahi.config.system.build.toplevel
 
 # Build and activate
-sudo nixos-rebuild switch --flake 'path:.#rflxn-asahi'
+sudo nixos-rebuild switch --flake .#rflxn-asahi
 ```
 
-Apple firmware is tied to the specific machine; replace `firmware.cpio` with the target Mac's copy when building for another Apple Silicon device.
-
 Like the desktop, this host runs Spotify Soloist and expects `/persist/secrets/spotify-soloist.key` at runtime.
+
+Soloist has to be paired once: while it runs, select `rflxn-asahi` in the Spotify app on a phone or computer in the same network. The firewall blocks that connection, and Soloist picks its TCP port itself, so open the ports by hand for the pairing only:
+
+```bash
+ss -ltnp | grep soloist   # shows the TCP port
+sudo nixos-firewall-tool open udp 5353
+sudo nixos-firewall-tool open tcp <port>
+
+# Once the device is selected, close the ports again
+sudo nixos-firewall-tool reset
+```
+
+The login is kept in `~/.local/share/soloist`, and later starts need no open port. `journalctl --user -u spotify-soloist` shows `logged in as` when it worked.
 
 ### `rflxn-server`
 
@@ -166,11 +177,13 @@ Alongside the common password hash, the server requires the following runtime se
 
 | Path | Purpose |
 | --- | --- |
-| `/persist/secrets/ddns.env` | Cloudflare DDNS environment file containing `API_KEY=...` |
+| `/persist/secrets/ddns.env` | Cloudflare DDNS environment file containing `CLOUDFLARE_API_TOKEN=...` (an API token with the Zone - DNS - Edit permission) |
 | `/persist/secrets/deluge.auth` | Deluge daemon authentication file |
 | `/persist/secrets/deluge-web.auth` | JSON object containing `pwd_salt` and `pwd_sha1` |
 | `/persist/secrets/toss-assistant.token` | Shared token of the TOSS assistant server (one line, the same value as `token` in the deck's `assistant.json`) |
 | `/persist/secrets/rdp.sam` | RDP login (NTLM SAM lines from `winpr-hash -u rflxn -p <password> -f sam`), owned by `rflxn` with mode `0600` |
+
+The TOSS assistant's voice models are also provided by hand, one folder per model under `/var/lib/toss-assistant/voice-models` (see `useTossAssistant` in [`API.md`](./API.md)).
 
 The XivMitm gateway configuration assumes network interface `enp5s0` and desktop client `192.168.100.101/32`, with IP assignment managed externally.
 

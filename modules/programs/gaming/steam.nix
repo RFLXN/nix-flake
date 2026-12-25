@@ -4,25 +4,11 @@
   programs.gamescope = {
     enable = enableGamescope;
     package = pkgs.gamescope;
+    # Must stay off: Steam's container sets no_new_privs, where the setcap
+    # wrapper exits with an error, and it comes first in PATH there. gamescope
+    # runs at normal priority instead. Do not renice it from outside either:
+    # the game inherits the priority and competes with the desktop.
     capSysNice = false;
-  };
-
-  # ananicy is only here to renice gamescope.
-  services.ananicy = lib.mkIf enableGamescope {
-    enable = true;
-    package = pkgs.ananicy-cpp;
-    # ananicy-cpp ships no rules; pointing rulesProvider at it would copy the
-    # whole package (binary included) into /etc/ananicy.d. Provide an empty
-    # rule set and rely on extraRules.
-    rulesProvider = pkgs.runCommand "ananicy-no-default-rules" { } ''
-      mkdir -p $out/etc/ananicy.d/00-default
-    '';
-    extraRules = [
-      {
-        "name" = "gamescope";
-        "nice" = -20;
-      }
-    ];
   };
 
   programs.steam = {

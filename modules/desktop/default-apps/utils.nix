@@ -1,4 +1,6 @@
 rec {
+  # xdg-open knows only the names shared-mime-info uses today, not their aliases.
+  # Where a type was renamed, the lists therefore carry the new and the old name.
   mkMimeDefaults = desktopId: mimeTypes:
     builtins.listToAttrs (map (mime: {
       name = mime;

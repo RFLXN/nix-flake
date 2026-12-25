@@ -21,6 +21,10 @@ let
   qualityValue = if bitrateMode == "cbr" then toString bitrate else quality;
 
   recorderArgs = [
+    # Without this the recorder logs its frame rate every second. Warnings and
+    # errors are still logged.
+    "-v"
+    "no"
     "-w"
     window
     "-f"

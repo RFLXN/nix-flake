@@ -27,7 +27,6 @@ in
     (hyprland.keybinds.useHyprshot {})
     (hyprland.keybinds.useKitty {})
     (hyprland.keybinds.useMediaFunctions {})
-    (hyprland.keybinds.useScreenOff { key = "SUPER CTRL, P"; })
     (hyprland.useDankLinux dankLinux)
     (hyprland.useDarkMode { qtUseGtkPlatformTheme = false; })
     (hyprland.useHyprland {
@@ -77,7 +76,6 @@ in
     (hyprland.useXdgMenu {})
     (hyprland.useXdgUserDirs {})
     (hyprland.useHyprpolkit {})
-    (hyprland.useHyprshell {})
     (hyprland.wallpaper.useLinuxWallpaperEngine {
       wallpapers = [
         { screen = "DP-3"; wallpaper = "2798192282"; }
@@ -116,6 +114,7 @@ in
       waitForBootJobs = false;
     })
     (defaultApps.useDefaultApps {})
+    (defaultApps.useDolphin {})
     (defaultApps.useFirefox {})
     (defaultApps.useHaruna {})
     (defaultApps.useKitty {})

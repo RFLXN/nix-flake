@@ -12,8 +12,10 @@
   ...
 }:
 let
-  # Runtime flag; %t is the user's XDG_RUNTIME_DIR, so every login starts in
-  # gaming mode.
+  # Runtime flag; %t is the user's XDG_RUNTIME_DIR, so every boot starts in
+  # gaming mode. A logout keeps the mode, like PipeWire's own settings, for as
+  # long as the user's systemd manager keeps running: with lingering (useT3Code
+  # turns it on), or when the next login follows within a few seconds.
   hifiFlagName = "audio-mode-hifi";
 
   audioMode = pkgs.writeShellApplication {

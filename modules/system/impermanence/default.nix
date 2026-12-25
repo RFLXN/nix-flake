@@ -5,11 +5,12 @@
   files ? [],
   enableWipeRoot ? true,
 }:
-{ lib, pkgs, utils, impermanence, defaultPersistPath, ... }:
+{ config, lib, pkgs, utils, impermanence, username, defaultPersistPath, ... }:
 let
   rootDevice = "/dev/disk/by-uuid/${rootUuid}";
   rootDeviceUnit = "${utils.escapeSystemdPath rootDevice}.device";
   persistencePath = if persistPath != null then persistPath else defaultPersistPath;
+  user = config.users.users.${username};
 in
 {
   imports = [ impermanence.nixosModules.impermanence ];
@@ -22,6 +23,7 @@ in
     mkdir = "${pkgs.coreutils}/bin/mkdir";
     mv = "${pkgs.coreutils}/bin/mv";
     stat = "${pkgs.coreutils}/bin/stat";
+    touch = "${pkgs.coreutils}/bin/touch";
   };
 
   boot.initrd.systemd.services = lib.optionalAttrs enableWipeRoot {
@@ -49,12 +51,14 @@ in
 
         log_file=
 
+        # Never let a line that cannot be logged, for example on a full disk, end the
+        # script: between the two moves below there is no @root to boot from.
         log() {
           local line
-          line="$(date -Is) wipe-root: $*"
-          echo "$line"
+          line="$(date -Is) wipe-root: $*" || true
+          echo "$line" || true
           if [[ -n "$log_file" ]]; then
-            printf '%s\n' "$line" >> "$log_file"
+            printf '%s\n' "$line" >> "$log_file" || true
           fi
         }
 
@@ -150,6 +154,11 @@ in
         log "fresh @root snapshot installed"
 
         if [[ -d /btrfs_tmp/old_roots ]]; then
+          # Its own time is that of the boot that filled it, so after a long uptime
+          # it would already count as old here. Keep it for 30 days from now.
+          if [[ -n "$old_root" ]] && ! touch "$old_root"; then
+            log "failed to update the time of $old_root; it may be deleted early"
+          fi
           cleanup_status=0
           old_roots="$(find /btrfs_tmp/old_roots -mindepth 1 -maxdepth 1 -type d -mtime +30)"
           while IFS= read -r old_root; do
@@ -181,5 +190,14 @@ in
       "/var/lib/systemd/timers"
     ] ++ directories;
     files = [ "/etc/machine-id" ] ++ files;
+  };
+
+  # The activation script creates the home directory in the initrd, before /home is
+  # mounted, so on a new installation the mount hides it. Create it again afterwards.
+  # With ":" the owner and mode only apply to a new directory, never to an existing home.
+  systemd.tmpfiles.settings."10-home".${user.home}.d = {
+    user = ":${username}";
+    group = ":${user.group}";
+    mode = ":${user.homeMode}";
   };
 }

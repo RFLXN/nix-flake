@@ -60,7 +60,6 @@ in
       (hyprland.useXdgMenu {})
       (hyprland.useXdgUserDirs {})
       (hyprland.useHyprpolkit {})
-      (hyprland.useHyprshell {})
       (hyprland.windowRules.useDefaults {})
       (logind.useLogind {})
       (qt.theme.usePapirusIcon {})
@@ -73,6 +72,7 @@ in
         autoLoginSession = "uwsm-hyprland";
       })
       (defaultApps.useDefaultApps {})
+      (defaultApps.useDolphin {})
       (defaultApps.useFirefox {})
       # (defaultApps.useHaruna {})
       (defaultApps.useKitty {})
@@ -121,7 +121,7 @@ in
       (useCodex {})
       (useCodexDesktop { quitOnClose = true; })
       (useCommonTools {})
-      (useChromium {})
+      (useChromium { enableWidevine = true; })
       (useDirenv {})
       (useEquibop {})
       (useAyugram {})
@@ -157,7 +157,6 @@ in
     (with modules.system; [
       (boot.useEfiBoot { canTouchEfiVariables = false; })
       (boot.useSystemdBoot { consoleMode = "0"; configurationLimit = 5; })
-      (nix.useCache {})
       (nix.useExperimentalFeatures {})
       (nix.useGc { dates = "Wed 05:00"; })
       (nix.useOptimise { dates = [ "Wed 05:00" ]; })
@@ -167,7 +166,11 @@ in
       (useFirewall {
         trustedInterfaces = [ config.services.tailscale.interfaceName ];
       })
-      (useImpermanence { rootUuid = "4493ff63-f4f8-48af-b74b-df4434b45fff"; })
+      (useImpermanence {
+        rootUuid = "4493ff63-f4f8-48af-b74b-df4434b45fff";
+        # Screen and keyboard brightness, which systemd saves at shutdown.
+        directories = [ "/var/lib/systemd/backlight" ];
+      })
       (useMe { hashedPasswordFile = "/persist/secrets/rflxn.hashedPassword"; })
       (useNetworkManager { useWifi = true; })
       (useZram {})
@@ -181,6 +184,8 @@ in
   # Host-specific configuration
   networking.hostName = "rflxn-asahi";
 
+  # Apple's peripheral firmware (Wi-Fi, Bluetooth, camera) is not configured here:
+  # the initrd loads it from the EFI system partition on every boot.
   hardware.asahi.enable = true;
 
   # Apple keyboard: F1-F12 as function keys by default, Fn+F1-F12 for media
@@ -188,6 +193,11 @@ in
   boot.extraModprobeConfig = ''
     options hid_apple fnmode=2
   '';
+
+  # The systemd-boot menu can otherwise add systemd.debug_shell to the kernel
+  # command line, which opens a root shell without a password. Rescue is still
+  # possible with an older generation or the installer USB stick.
+  boot.loader.systemd-boot.editor = false;
 
   networking.nameservers = [
     "1.0.0.1"
@@ -198,13 +208,6 @@ in
 
   time.timeZone = shared.timezone;
   i18n.defaultLocale = shared.locale;
-
-  # Asahi firmware (gitignored - provide your own)
-  hardware.asahi.peripheralFirmwareDirectory =
-    let path = ./firmware;
-    in if builtins.pathExists path
-      then path
-      else throw "Asahi firmware not found at hosts/rflxn-asahi/firmware/. Extract your firmware there.";
 
   system.stateVersion = "25.11";
 }

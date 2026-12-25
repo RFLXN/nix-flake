@@ -14,20 +14,34 @@
     showLockIcon = false;
   };
 
+  # Always applied and not changeable in DMS. Everything in `settings` below is only
+  # the starting point for a new installation; change it in DMS afterwards.
+  fixedSettings = {
+    # Login is automatic, so the lock screen is the only password prompt.
+    lockAtStartup = true;
+    loginctlLockIntegration = true;
+    lockBeforeSuspend = true;
+  };
+
+  # Monitors can be changed in DMS; `monitors` of useHyprland is the starting point.
+  enableDisplaySettings = true;
+
   settings = {
-    configVersion = 16;
+    # The DMS settings schema these keys belong to (settingsConfigVersion in its
+    # SettingsData.qml). DMS converts older settings when it first reads them.
+    configVersion = 50;
 
     currentThemeCategory = "registry";
     registryThemeVariants.deepmono.dark = {
       flavor = "mono";
       accent = "fog";
     };
-    cornerRadius = 18;
+    radiusStrength = 56;
     fontFamily = "Pretendard";
     fontWeight = 300;
     fontScale = 1.5;
     textRenderQuality = 4;
-    animationSpeed = 2;
+    motionDuration = 2;
     springBounce = 0;
 
     clockFormat = "12h";
@@ -41,11 +55,7 @@
 
     screenPreferences.wallpaper = [ ];
 
-    lockAtStartup = true;
-    loginctlLockIntegration = true;
-    # DMS 2.x lays the lock screen out as widgets. Declaring the list replaces
-    # the old lockScreenShow* / lockScreenNotificationMode keys, which DMS only
-    # reads to migrate when this list is absent.
+    # DMS lays the lock screen out as widgets.
     lockScreenWidgetInstances =
       let
         common = {
@@ -95,6 +105,14 @@
     dankLauncherV2ShowSourceBadges = false;
     dankLauncherV2ShowFooter = false;
 
+    # Without an entry DMS shows its default dock.
+    dockConfigs = [
+      {
+        id = "dock";
+        enabled = false;
+      }
+    ];
+
     barConfigs = [
       {
         id = "default";
@@ -115,7 +133,7 @@
             enabled = true;
             focusedWindowSize = 0;
             focusedWindowShowIcon = true;
-            focusedWindowCompactMode = true;
+            focusedWindowShowAppName = false;
           }
         ];
         centerWidgets = [
@@ -152,7 +170,6 @@
         noBackground = false;
         maximizeWidgetIcons = false;
         maximizeWidgetText = false;
-        removeWidgetPadding = false;
         squareCorners = false;
         borderEnabled = false;
         widgetOutlineEnabled = false;
@@ -189,32 +206,35 @@
         centerWidgets = [ ];
         rightWidgets = [
           {
-            id = "cpuUsage";
+            id = "sysmon";
             enabled = true;
-            minimumWidth = true;
+            popout = "processes";
+            metrics = [ { device = "cpu"; vals = [ "usage" ]; } ];
           }
           {
-            id = "cpuTemp";
+            id = "sysmon";
             enabled = true;
-            minimumWidth = true;
+            popout = "processes";
+            metrics = [ { device = "cpu"; vals = [ "temp" ]; } ];
           }
           {
-            id = "memUsage";
+            id = "sysmon";
             enabled = true;
-            minimumWidth = true;
-            showInGb = true;
-            showSwap = false;
+            popout = "processes";
+            metrics = [ { device = "memory"; vals = [ "used" ]; percent = false; } ];
           }
           {
-            id = "gpuTemp";
+            id = "sysmon";
             enabled = true;
-            selectedGpuIndex = 1;
-            pciId = "1002:13c0";
-            minimumWidth = true;
+            popout = "processes";
+            # RX 9070; the integrated Radeon 610M is 1002:13c0.
+            metrics = [ { device = "gpu:1002:7550"; vals = [ "temp" ]; } ];
           }
           {
-            id = "network_speed_monitor";
+            id = "sysmon";
             enabled = true;
+            popout = "processes";
+            metrics = [ { device = "net"; vals = [ "down" "up" ]; } ];
           }
         ];
         spacing = 0;
@@ -240,7 +260,6 @@
         widgetPadding = 7;
         maximizeWidgetIcons = false;
         maximizeWidgetText = false;
-        removeWidgetPadding = false;
         fontScale = 1;
         iconScale = 1;
         autoHide = false;
@@ -254,7 +273,7 @@
         maximizeDetection = true;
         useOverlayLayer = false;
         scrollEnabled = true;
-        scrollXBehavior = "column";
+        scrollXBehavior = "focusWindow";
         scrollYBehavior = "workspace";
         hoverPopouts = false;
         hoverPopoutDelay = 150;

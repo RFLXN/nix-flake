@@ -1,3 +1,0 @@
-# Ignore all firmware files (proprietary Apple firmware)
-*
-!.gitignore

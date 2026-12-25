@@ -15,6 +15,9 @@
 # devices open. It only acts when poweroff.target or halt.target is queued; a
 # reboot leaves the devices alone.
 #
+# Devices with a disk stay awake. The SCSI layer holds them active by default,
+# and overriding that here could suspend a disk that is still being unmounted.
+#
 # `exclude` lists "vendor:product" IDs (as shown by `lsusb`) to keep awake.
 # `timeout` is how many seconds to wait for the devices to report suspended;
 # devices still awake by then are logged and left as they are.
@@ -58,6 +61,16 @@ let
 
       echo 0 > "$dev/power/autosuspend_delay_ms"
       echo auto > "$dev/power/control"
+
+      # Waiting for these could only run into the timeout: a hub follows once
+      # everything below it is suspended, and a disk keeps its device awake.
+      [ "$(< "$dev/bDeviceClass")" = 09 ] && continue
+      disks=("$dev"/*:*/host*/target*)
+      if [ -e "''${disks[0]}" ]; then
+        echo "Leaving $name ($id) awake: it has a disk"
+        continue
+      fi
+
       devices+=("$dev")
     done
 
@@ -102,6 +115,9 @@ in
     # so the default dependencies (After=basic.target) would form a cycle.
     unitConfig.DefaultDependencies = false;
     conflicts = [ "shutdown.target" ];
+    # Stopping journal-flush makes journald leave /var/log, so stop before it:
+    # otherwise the result logged below never reaches the persistent journal.
+    after = [ "systemd-journal-flush.service" ];
     before = [
       "shutdown.target"
       "user.slice"

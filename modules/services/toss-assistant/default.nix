@@ -14,15 +14,17 @@
 # Clients are only checked against that token and the connection is plain
 # `ws://`, so keep the port inside a trusted network.
 #
-# `voiceModel` turns speech on: the replies are synthesized here with a
-# Style-Bert-VITS2 model and streamed to the chat window. It is the folder
-# exported by the upstream `sbv2_export.py` (manifest.json, *.onnx,
-# tokenizer/). The model is personal data, so it is a path on the host and not
-# part of the Nix store; a folder under /var/lib/toss-assistant is persisted
-# with the rest of the state.
+# `voiceModelPath` turns speech on: the replies are synthesized here and
+# streamed to the chat window. It is a folder that holds one folder per model
+# (Style-Bert-VITS2, Qwen3-TTS, and alignment models); the chat window picks
+# the backend and model. The models are personal data, so this is a path on the
+# host and not part of the Nix store; a folder under /var/lib/toss-assistant is
+# persisted with the rest of the state. `voiceInt8Bert` and `voiceLength` only
+# apply to Style-Bert-VITS2.
 #
-# Chat history, memory, and the provider chosen from the chat window live in
-# /var/lib/toss-assistant, which is persisted. Camera frames are not stored.
+# Chat history, memory, and the provider and voice chosen in the chat window
+# live in /var/lib/toss-assistant, which is persisted. Camera frames are not
+# stored.
 {
   tokenFile,
   host ? "0.0.0.0",
@@ -84,6 +86,10 @@ in
       length = voiceLength;
     };
   };
+
+  # systemd applies this mode to the directory at every start. The upstream unit
+  # does not set it, and the default 0755 would undo the 0700 below.
+  systemd.services.toss-assistant.serviceConfig.StateDirectoryMode = "0700";
 
   environment.persistence.${path}.directories = [
     {

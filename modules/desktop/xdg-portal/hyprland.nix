@@ -14,6 +14,9 @@
       default = [ "hyprland" ] ++ lib.optionals enableGtkFallback [ "gtk" ];
     } // lib.optionalAttrs useQtTheme {
       "org.freedesktop.impl.portal.FileChooser" = [ "kde" ];
+    } // lib.optionalAttrs config.services.gnome.gnome-keyring.enable {
+      # gnome-keyring.portal only volunteers for GNOME sessions (UseIn=gnome).
+      "org.freedesktop.impl.portal.Secret" = [ "gnome-keyring" ];
     };
   };
 }

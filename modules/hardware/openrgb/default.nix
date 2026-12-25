@@ -117,9 +117,15 @@ let
   applyScript = pkgs.writeShellScript "openrgb-apply" ''
     set -uo pipefail
 
+    # OpenRGB keeps its files in $XDG_CONFIG_HOME/OpenRGB. --config does not
+    # replace this: OpenRGB sets up its default directory before it reads the
+    # arguments, and without XDG_CONFIG_HOME and HOME that is the working
+    # directory, which is / for a system unit.
+    export XDG_CONFIG_HOME="$STATE_DIRECTORY"
+
     # --noautoconnect: talk to the hardware directly, even if the user has an
     # OpenRGB server running.
-    output="$(${lib.getExe openrgbPackage} --noautoconnect --config "$STATE_DIRECTORY" \
+    output="$(${lib.getExe openrgbPackage} --noautoconnect \
       ${lib.escapeShellArgs (lib.concatMap deviceArgs devices)} 2>&1)"
     status=$?
     printf '%s\n' "$output"
@@ -201,8 +207,10 @@ in
     ];
     # USB and SMBus controllers may not have probed yet when udev-trigger
     # finishes, so retry a few times instead of staying failed until the next
-    # boot.
-    startLimitIntervalSec = 120;
+    # boot. The interval has to cover six of the slowest attempts, or the limit
+    # is never reached: 15 s of waiting, 30 s until the timeout, up to 60 s to
+    # kill OpenRGB, and 10 s until the next one.
+    startLimitIntervalSec = 600;
     startLimitBurst = 6;
     # OpenRGB is a Qt program; keep it from looking for a display.
     environment.QT_QPA_PLATFORM = "offscreen";
@@ -211,6 +219,10 @@ in
       RemainAfterExit = true;
       StateDirectory = "openrgb";
       ExecStart = "${applyScript}";
+      # A oneshot has no time limit by default, and multi-user.target waits for
+      # this one. A run takes 4 s, or up to 10 s at boot. The limit applies to
+      # ExecStartPre and ExecStart separately.
+      TimeoutSec = 30;
       Restart = "on-failure";
       RestartSec = 10;
     }

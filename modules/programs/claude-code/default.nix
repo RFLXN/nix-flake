@@ -1,12 +1,13 @@
-# `oauthTokenFile` holds a token made by `claude setup-token` (one line) and is
-# exported as CLAUDE_CODE_OAUTH_TOKEN to shells, the desktop session, and the
-# systemd user services. It is read when those start and never copied to the Nix
-# store. Users who cannot read the file simply do not get the variable, so keep
-# it owned by the primary user with mode 0400.
+# `oauthTokenFile` holds a token made by `claude setup-token` (one line). The
+# installed `claude` reads it on every start and sets CLAUDE_CODE_OAUTH_TOKEN for
+# itself, so only Claude Code and the programs it runs have the token in their
+# environment, not the whole session. It is never copied to the Nix store. For
+# users who cannot read the file, `claude` simply starts without the variable, so
+# keep it owned by the primary user with mode 0400.
 #
 # The variable takes precedence over the `/login` account. Such a token only allows
 # model use, so `claude` in a terminal then has no Remote Control and no claude.ai
-# connectors; run it with `env -u CLAUDE_CODE_OAUTH_TOKEN` to use the login.
+# connectors; run it as `CLAUDE_CODE_OAUTH_TOKEN= claude` to use the login.
 {
   oauthTokenFile ? null,
 }:
@@ -18,12 +19,36 @@
   ...
 }:
 let
-  # Pinned: the status line command runs on every render, and "@latest" would
-  # re-resolve against the npm registry and run whatever was published last.
+  # A value that is already set wins, also an empty one.
+  setToken = ''
+    if [ -z "''${CLAUDE_CODE_OAUTH_TOKEN+set}" ] && [ -r ${lib.escapeShellArg oauthTokenFile} ]; then
+      export CLAUDE_CODE_OAUTH_TOKEN="$(< ${lib.escapeShellArg oauthTokenFile})"
+    fi
+  '';
+
+  package =
+    if oauthTokenFile == null then
+      pkgs.claude-code
+    else
+      pkgs.symlinkJoin {
+        inherit (pkgs.claude-code) pname version meta;
+        paths = [ pkgs.claude-code ];
+        nativeBuildInputs = [ pkgs.makeWrapper ];
+        postBuild = ''
+          wrapProgram "$out/bin/claude" --run ${lib.escapeShellArg setToken}
+        '';
+      };
+
+  # Fetched at build time: the status line command runs on every render, so it
+  # should not go through npx, which is slower and may download the package.
+  # It is a single bundled file without dependencies.
   claudePowerlineVersion = "1.16.1";
+  claude-powerline = pkgs.fetchzip {
+    url = "https://registry.npmjs.org/@owloops/claude-powerline/-/claude-powerline-${claudePowerlineVersion}.tgz";
+    hash = "sha256-Gh0xuxPKAggGlQJwO+JrFsWM8nX+jXMQ6zu8qGzbDJY=";
+  };
   claude-powerline-wrapper = pkgs.writeShellScript "claude-powerline" ''
-    export PATH="${pkgs.nodejs_22}/bin:$PATH"
-    exec ${pkgs.nodejs_22}/bin/npx -y @owloops/claude-powerline@${claudePowerlineVersion} --style=powerline --theme=tokyo-night
+    exec ${lib.getExe pkgs.nodejs_22} ${claude-powerline}/dist/index.js --style=powerline --theme=tokyo-night
   '';
 in {
   assertions = [
@@ -34,30 +59,13 @@ in {
     }
   ];
 
-  # Login shells and the desktop session, through /etc/set-environment.
-  environment.extraInit = lib.mkIf (oauthTokenFile != null) ''
-    if [ -r ${lib.escapeShellArg oauthTokenFile} ]; then
-      export CLAUDE_CODE_OAUTH_TOKEN="$(${lib.getExe' pkgs.coreutils "cat"} ${lib.escapeShellArg oauthTokenFile})"
-    fi
-  '';
-
-  # User services that start at boot, before any login shell or session.
-  environment.etc."systemd/user-environment-generators/60-claude-code-token" =
-    lib.mkIf (oauthTokenFile != null)
-      {
-        source = pkgs.writeShellScript "claude-code-token-environment" ''
-          if [ -r ${lib.escapeShellArg oauthTokenFile} ]; then
-            printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "$(< ${lib.escapeShellArg oauthTokenFile})"
-          fi
-        '';
-      };
-
   nixpkgs.overlays = [ claude-code.overlays.default ];
-  environment.systemPackages = [ pkgs.claude-code ];
+  environment.systemPackages = [ package ];
 
   home-manager.users.${username} = {
     programs.claude-code = {
       enable = true;
+      inherit package;
       # Keep ~/.claude/settings.json a writable file that the declared settings
       # are merged into, so Claude Code can save its own user-scope settings.
       mutableSettings = true;

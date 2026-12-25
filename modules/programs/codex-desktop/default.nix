@@ -21,40 +21,27 @@ let
 
         ${pkgs.asar}/bin/asar extract "$resources_dir/app.asar" "$app_dir"
 
-        target_count="$(
-          ${pkgs.gnugrep}/bin/grep -rlF \
-            -- 'this.options.canHideLastWindowToTray?.()===!0' "$app_dir" \
-            | ${pkgs.coreutils}/bin/wc -l
-        )"
-        if [ "$target_count" -ne 1 ]; then
-          echo "Expected one Codex window lifecycle bundle, found $target_count" >&2
-          exit 1
-        fi
-
-        target="$(
-          ${pkgs.gnugrep}/bin/grep -rlF \
-            -- 'this.options.canHideLastWindowToTray?.()===!0' "$app_dir"
-        )"
-        close_pattern='this\.options\.canHideLastWindowToTray\?\.\(\)===!0&&![A-Za-z_$][A-Za-z0-9_$]*\)\{[A-Za-z_$][A-Za-z0-9_$]*\.preventDefault\(\),[A-Za-z_$][A-Za-z0-9_$]*\.hide\(\);return\}'
-        close_implementation_count="$(
-          ${pkgs.gnugrep}/bin/grep -oE \
-            -- "$close_pattern" "$target" \
-            | ${pkgs.coreutils}/bin/wc -l
-        )"
+        # Closing the last window runs, in minified form:
+        #   if(isWindowsOrLinux&&this.options.canHideLastWindowToTray?.()===!0){event.preventDefault(),window.hide();return}
+        # Quit there instead of hiding, whether or not there is a tray. An update of
+        # the application can change this code; the build then stops here.
+        close_pattern='if\([A-Za-z_$][A-Za-z0-9_$]*&&this\.options\.canHideLastWindowToTray\?\.\(\)===!0\)\{[A-Za-z_$][A-Za-z0-9_$]*\.preventDefault\(\),[A-Za-z_$][A-Za-z0-9_$]*\.hide\(\);return\}'
+        close_matches="$TMPDIR/codex-desktop-quit-on-close.matches"
+        ${pkgs.gnugrep}/bin/grep -roE --include='*.js' \
+          -- "$close_pattern" "$app_dir" > "$close_matches" || true
+        close_implementation_count="$(${pkgs.coreutils}/bin/wc -l < "$close_matches")"
         if [ "$close_implementation_count" -ne 1 ]; then
-          echo "Expected one Codex final-window close implementation, found $close_implementation_count" >&2
+          echo "useCodexDesktop: quitOnClose expected one final-window close implementation, found $close_implementation_count" >&2
           exit 1
         fi
 
-        close_implementation="$(
-          ${pkgs.gnugrep}/bin/grep -oE \
-            -- "$close_pattern" "$target"
-        )"
+        target="$(${pkgs.coreutils}/bin/cut -d: -f1 "$close_matches")"
+        close_implementation="$(${pkgs.coreutils}/bin/cut -d: -f2- "$close_matches")"
         quit_implementation="$(
           printf '%s\n' "$close_implementation" \
             | ${pkgs.gnused}/bin/sed -E \
-                -e 's/^this\.options\.canHideLastWindowToTray\?\.\(\)===!0/!0/' \
-                -e 's/[A-Za-z_$][A-Za-z0-9_$]*\.hide\(\)/(typeof codexLinuxPrepareForExplicitQuit===`function`?codexLinuxPrepareForExplicitQuit():typeof codexLinuxMarkQuitInProgress===`function`\&\&codexLinuxMarkQuitInProgress()),setImmediate(()=>require(`electron`).app.quit())/'
+                -e 's/&&this\.options\.canHideLastWindowToTray\?\.\(\)===!0//' \
+                -e 's/[A-Za-z_$][A-Za-z0-9_$]*\.hide\(\)/setImmediate(()=>require(`electron`).app.quit())/'
         )"
         substituteInPlace "$target" \
           --replace-fail "$close_implementation" "$quit_implementation"

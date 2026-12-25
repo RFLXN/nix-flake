@@ -753,11 +753,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1780129629,
-        "narHash": "sha256-50kxT0MRjltT/bsnm0xUnOYivaENUHK1mazjDhbY/mo=",
+        "lastModified": 1798170186,
+        "narHash": "sha256-xK5DmGndxk8qvvHYL5SHhn91Rz2ttYhuELROFxgBT8U=",
         "owner": "RFLXN",
         "repo": "XivMitmLatencyMitigator-nix",
-        "rev": "3ed29f789417c18e27138e3fbc252d2da62347b7",
+        "rev": "05d9c621527037436607276e047fc6bb1317efab",
         "type": "github"
       },
       "original": {

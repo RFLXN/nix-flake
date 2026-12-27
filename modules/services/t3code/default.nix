@@ -45,13 +45,19 @@
   ...
 }:
 let
+  # The user's own gh, which `programs.useGit` keeps from opening a keyring window
+  # when the server calls it before the first unlock.
+  userGh = config.home-manager.users.${username}.programs.gh or { enable = false; };
+  gh = if userGh.enable then userGh.package else pkgs.gh;
+
   # From its own nixpkgs input, because the shared one still has 0.1.8. The
   # tools it wraps come from the host's nixpkgs; Codex is left out so that the
   # one from `programs.useCodex` is found on PATH instead.
   upstream = nixpkgs-t3code.legacyPackages.${pkgs.stdenv.hostPlatform.system}.t3code;
   package = upstream.override (
     {
-      inherit (pkgs) cloudflared gh git;
+      inherit gh;
+      inherit (pkgs) cloudflared git;
       browser = pkgs.chromium;
       enableCodex = false;
     }

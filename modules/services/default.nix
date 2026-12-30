@@ -1,4 +1,5 @@
 {
+  monitoring = import ./monitoring;
   nginx = import ./nginx;
   pipewire = import ./pipewire;
   useDocker = import ./docker;

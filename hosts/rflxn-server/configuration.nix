@@ -1,4 +1,4 @@
-{ pkgs, username, shared, modules, ... }: {
+{ lib, pkgs, username, shared, modules, ... }: {
   imports = (with modules.services; [
     (useDocker { isBtrfs = true; })
     (useHomeManager { backupCommand = "${pkgs.trash-cli}/bin/trash"; })
@@ -20,9 +20,32 @@
         data = "/home/${username}/data";
       };
     })
+    # Metrics, logs and alerts of this machine and its containers, at
+    # http://rflxn-server/monitor. Without a `discordWebhookFile`, alerts are only shown
+    # there.
+    (monitoring.useAlloy {
+      # The health checks of this bot are nine in ten of its requests, and most of
+      # what the machine logs. The line that ends a request does not name its path,
+      # so those of other successful requests go too.
+      dropContainerLogs = [
+        { container = "discordlfgbot-be-1"; expression = ''"url":"/health"''; }
+        { container = "discordlfgbot-be-1"; expression = ''"statusCode":200\}.*"msg":"request completed"''; }
+      ];
+    })
+    (monitoring.useGrafana {
+      adminPasswordFile = "/persist/secrets/grafana-admin.password";
+      secretKeyFile = "/persist/secrets/grafana-secret.key";
+      dashboards = ./monitoring/dashboards;
+      homeDashboard = ./monitoring/dashboards/server.json;
+      alertRules = import ./monitoring/alerts.nix { inherit lib; };
+      basePath = "/monitor";
+    })
+    (monitoring.useLoki {})
+    (monitoring.usePrometheus {})
     (nginx.useNginX {})
     (nginx.vhosts.useDcbot {})
     (nginx.vhosts.useDeluge {})
+    (nginx.vhosts.useGrafana {})
     (nginx.vhosts.useSyncthing {})
     (useDeluge {
       authFile = "/persist/secrets/deluge.auth";

@@ -97,6 +97,7 @@ modules = {
   };
 
   services = {
+    monitoring = { ... };
     nginx = {
       useNginX = ...;
       vhosts = { ... };
@@ -641,6 +642,34 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 
 ## `modules.services`
 
+### `modules.services.monitoring`
+
+Metrics, logs and alerts of the machine and its Docker containers. All services listen on `127.0.0.1` only and persist their state. The modules are meant to be used together: Alloy collects, Prometheus and Loki store, Grafana shows and alerts.
+
+- `services.monitoring.useAlloy { prometheusUrl ? "http://127.0.0.1:9090", lokiUrl ? "http://127.0.0.1:3100", enableDocker ? true, enableSmart ? true, dropContainerLogs ? [], persistPath ? null }`
+  Runs Grafana Alloy, which pushes metrics to `prometheusUrl` and logs to `lokiUrl`, and persists `/var/lib/alloy` (how far each log was read).
+  - **Metrics**, by their `job` label: `host` (CPU, memory, disks, network, sensors, systemd services), `containers` (labels `name` and `project`, the Compose project), and `smart` (from the `smartctl` exporter, which `enableSmart` enables).
+  - **Logs**, by their `job` label: `journal` (labels `unit`, `scope`, `transport`, `level`; what systemd says about a unit is filed under that unit) and `containers` (labels `container` and `project`). Container output is read through Docker whatever the logging driver is, and stays in Loki when the container is replaced. Lines older than 24 hours are not sent.
+  - `dropContainerLogs` is a list of `{ container, expression }`; lines of that container that match the RE2 expression are left out.
+  Alloy runs as its own user. With `enableDocker`, that user is in the `docker` group and may read all files (`CAP_DAC_READ_SEARCH`), which the container metrics need for `/var/lib/docker`.
+  Assertions: `enableDocker` requires the system Docker daemon (`useDocker` with `isRootless = false`), and `dropContainerLogs` requires `enableDocker`.
+
+- `services.monitoring.useGrafana { adminPasswordFile, secretKeyFile, discordWebhookFile ? null, dashboards ? null, homeDashboard ? null, alertRules ? [], prometheusUrl ? "http://127.0.0.1:9090", lokiUrl ? "http://127.0.0.1:3100", port ? 3000, basePath ? "/", persistPath ? null }`
+  Runs Grafana with both data sources and the Logs and Metrics Drilldown apps, and persists `/var/lib/grafana`.
+  - The secret files are read through systemd `LoadCredential`, so `root` can own them; Grafana does not start when one is missing. `adminPasswordFile` (user `admin`) only counts when the database is created. `secretKeyFile` is a random string that encrypts the secrets in the database.
+  - `dashboards` is a directory of dashboards as JSON. They cannot be saved in the web interface; to change one, export it there and replace the file.
+  - `homeDashboard` is the dashboard file that Grafana opens with instead of its own start page.
+  - `alertRules` is a list of `{ name, expr, summary, datasource ? "prometheus", for ? "0s" }`. A rule fires for every series that `expr` (PromQL, or LogQL with `datasource = "loki"`) returns with a value above 0. `summary` is a Grafana template, such as `{{ $labels.name }}` or `{{ $values.A.Value }}`. Rules are evaluated every minute.
+  - `discordWebhookFile` holds the URL of a Discord webhook that gets a message when an alert fires (again once a day while it lasts) and when it ends. Without it, alerts are only listed in Grafana.
+  - `basePath` is the path under which a reverse proxy publishes Grafana, such as `nginx.vhosts.useGrafana`. The proxy has to take it off before it passes a request on.
+  Assertions: the secret files must be absolute paths, rule names must be unique and at most 40 letters, digits, spaces or hyphens, and `basePath` must start with a slash.
+
+- `services.monitoring.useLoki { port ? 3100, grpcPort ? 9095, retentionDays ? 90, persistPath ? null }`
+  Runs Loki as a single process with file storage, deletes logs older than `retentionDays`, and persists `/var/lib/loki`.
+
+- `services.monitoring.usePrometheus { port ? 9090, retentionDays ? 90, maxSize ? "10GB", persistPath ? null }`
+  Runs Prometheus as the receiver of pushed metrics (remote write; it scrapes nothing itself), deletes data older than `retentionDays` or beyond `maxSize`, and persists `/var/lib/prometheus2`.
+
 ### `modules.services.nginx`
 
 - `services.nginx.useNginX { upstreams ? {} }`
@@ -653,6 +682,9 @@ Helper scripts invoke `hyprctl` from `config.programs.hyprland.package` so they 
 
 - `services.nginx.vhosts.useDeluge { port ? 8112 }`
   Proxies the Deluge Web UI under `/torrent`.
+
+- `services.nginx.vhosts.useGrafana { path ? "/monitor", port ? 3000 }`
+  Proxies Grafana (listening on `127.0.0.1:port`) under `path`, which must also be the `basePath` of `monitoring.useGrafana`.
 
 - `services.nginx.vhosts.useSyncthing { port ? 8384 }`
   Proxies the Syncthing Web GUI under `/syncthing` with Syncthing-specific proxy headers.

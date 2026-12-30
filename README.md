@@ -96,9 +96,10 @@ This design keeps reusable modules agnostic of host names, makes per-machine dif
 ### `rflxn-server`
 
 - Headless `x86_64-linux` server booting with `systemd-boot` and Btrfs impermanence.
-- Runs Docker, Cloudflare DDNS, OpenSSH, Samba, Deluge, Syncthing, Tailscale, Nginx reverse proxies (Deluge, Syncthing, and the dcbot dashboard), VS Code Server, the TOSS assistant server, and T3 Code (remote access to Claude Code, Codex, and Antigravity).
+- Runs Docker, Cloudflare DDNS, OpenSSH, Samba, Deluge, Syncthing, Tailscale, Nginx reverse proxies (Deluge, Syncthing, Grafana, and the dcbot dashboard), VS Code Server, the TOSS assistant server, and T3 Code (remote access to Claude Code, Codex, and Antigravity).
 - Keeps an autologin Xfce session on its AMD iGPU through a dummy HDMI plug, where Claude Desktop runs for remote access and computer use. The session is shared over RDP on `127.0.0.1:3389` for SSH tunnels, and Firefox handles web links.
 - Serves as the XivMitm gateway for the desktop and the central Syncthing peer for all hosts. It keeps files that another host overwrote or deleted in each folder's `.stversions` for 30 days; this is not a backup.
+- Monitors itself and its containers with Grafana, Prometheus, Loki and Alloy, at `http://rflxn-server/monitor` (behind the Nginx reverse proxy). The alert rules, which name the containers that have to run, and the dashboards are in [`hosts/rflxn-server/monitoring`](./hosts/rflxn-server/monitoring).
 - Defined in [`hosts/rflxn-server/configuration.nix`](./hosts/rflxn-server/configuration.nix).
 
 ## Build Requirements
@@ -182,6 +183,15 @@ Alongside the common password hash, the server requires the following runtime se
 | `/persist/secrets/deluge-web.auth` | JSON object containing `pwd_salt` and `pwd_sha1` |
 | `/persist/secrets/toss-assistant.token` | Shared token of the TOSS assistant server (one line, the same value as `token` in the deck's `assistant.json`) |
 | `/persist/secrets/rdp.sam` | RDP login (NTLM SAM lines from `winpr-hash -u rflxn -p <password> -f sam`), owned by `rflxn` with mode `0600` |
+| `/persist/secrets/grafana-admin.password` | First password of the Grafana user `admin` (one line) |
+| `/persist/secrets/grafana-secret.key` | Random string that encrypts the secrets in the Grafana database; keep it as long as the database |
+
+Grafana does not start until both of its files exist. To create them:
+
+```bash
+sudo sh -c 'umask 077; head -c 32 /dev/urandom | base64 > /persist/secrets/grafana-secret.key'
+sudo sh -c 'umask 077; systemd-ask-password "Grafana admin password:" > /persist/secrets/grafana-admin.password'
+```
 
 The TOSS assistant's voice models are also provided by hand, one folder per model under `/var/lib/toss-assistant/voice-models` (see `useTossAssistant` in [`API.md`](./API.md)).
 

@@ -112,6 +112,12 @@
     (useCodex {})
     (useCommonTools {})
     (useDirenv {})
+    (useFastfetch {
+      beforeModules = [
+        { type = "custom"; format = "RFLXN's Home Server"; outputColor = "light_green"; }
+        { type = "custom"; format = "https://github.com/RFLXN/nix-flake"; outputColor = "dim_white"; }
+      ];
+    })
     (useFirefox {})
     (useGit shared.git)
     (useNixIndex {})

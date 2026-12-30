@@ -172,7 +172,8 @@ let
   dockerConfig = ''
     prometheus.exporter.cadvisor "containers" {
       docker_only                = true
-      housekeeping_interval      = "30s"
+      // Shorter than the scrape interval, or some scrapes find no new values.
+      housekeeping_interval      = "15s"
       allow_dynamic_housekeeping = false
       enabled_metrics            = ["cpu", "memory", "network", "diskIO", "oom_event"]
 

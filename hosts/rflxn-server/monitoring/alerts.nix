@@ -118,17 +118,17 @@ in
     summary = "{{ $labels.name }} started {{ humanize $values.A.Value }} times in 15 minutes";
   }
 
-  # Logs
+  # Logs. Grafana logs the queries of these rules, so a rule must not match its own text.
   {
     name = "Service failed";
     datasource = "loki";
-    expr = ''sum by (unit) (count_over_time({job="journal", scope="system", unit=~".+"} |= `Failed with result` [10m])) > 0'';
+    expr = ''sum by (unit) (count_over_time({job="journal", scope="system", unit=~".+"} | identifier="systemd" |= `Failed with result` [10m])) > 0'';
     summary = "{{ $labels.unit }} failed {{ humanize $values.A.Value }} times in 10 minutes";
   }
   {
     name = "User service failed";
     datasource = "loki";
-    expr = ''sum by (unit) (count_over_time({job="journal", scope="user", unit=~"${lib.concatStringsSep "|" userServices}"} |= `Failed with result` [10m])) > 0'';
+    expr = ''sum by (unit) (count_over_time({job="journal", scope="user", unit=~"${lib.concatStringsSep "|" userServices}"} | identifier="systemd" |= `Failed with result` [10m])) > 0'';
     summary = "{{ $labels.unit }} failed {{ humanize $values.A.Value }} times in 10 minutes";
   }
   {

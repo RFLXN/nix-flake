@@ -155,6 +155,8 @@ in
         check_for_plugin_updates = false;
       };
       news.news_feed_enabled = false;
+      # It logs every query otherwise, also those of the alert rules each minute.
+      log.level = "warn";
       dashboards = lib.optionalAttrs (homeDashboard != null) {
         default_home_dashboard_path = "${homeDashboard}";
       };

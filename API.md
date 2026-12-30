@@ -88,6 +88,7 @@ modules = {
     useBluetooth = ...;
     useGraphics = ...;
     useOpenRgb = ...;
+    useSensorDriver = ...;
   };
 
   programs = {
@@ -226,6 +227,10 @@ modules = {
   `enableUserAccess` installs OpenRGB and its udev rules so the logged-in user can run the GUI or CLI without root to explore devices and modes; those rules grant that user access to every I2C/SMBus adapter. Changes made there last only until `openrgb-apply` runs again.
   Loads `i2c-dev`, which DRAM controllers on the chipset SMBus require; the chipset's own SMBus driver (`i2c-piix4` on AMD, `i2c-i801` on Intel) is loaded by the kernel on PCI match. OpenRGB's working files live in `/var/lib/openrgb` and are regenerated from `devices`, so the module adds no persistence entries.
   Assertions: `devices` must be a list of attribute sets using only the keys above; `name` must have at least two characters and not start with a digit; `colors` must be six-digit hex strings; `brightness` and `speed` must be integers from `0` to `100`; `zone` and `size` must be non-negative integers; and `size` requires `zone`.
+
+- `useSensorDriver { driver }`
+  Loads the kernel driver of the mainboard's monitoring chip (Super I/O), which reports fan speeds, voltages, and board temperatures in `/sys/class/hwmon`. The kernel does not load these drivers by itself. `sensors-detect` names the one a board needs, for example `"nct6775"` (Nuvoton) or `"it87"` (ITE).
+  Assertion: `driver` must be a kernel module name.
 
 ## `modules.desktop`
 
@@ -731,6 +736,22 @@ Metrics, logs and alerts of the machine and its Docker containers. All services 
   Enables the Home Manager EasyEffects user service and required system `dconf` support. State and presets live under the user's XDG directories (covered by `/home` persistence).
   Assertion: PipeWire must be enabled.
 
+- `useFanCurves { tempSource, curves }`
+  Sets fan curves on mainboards with a Nuvoton chip of the `nct6775` driver. The `fan-curves` system oneshot writes them to the chip at boot, after waking from sleep, and whenever they change during `nixos-rebuild switch`. The chip then controls the fans by itself, also when the system hangs. The BIOS puts its own curves back at every boot, and they apply until the oneshot runs. Fans that are not listed keep them, and a fan removed from `curves` returns to its BIOS curve at the next boot.
+  `tempSource` is the temperature all listed fans follow, by its label in `sensors` (for example `"SMBUSMASTER 0"`, the CPU temperature on an AMD board). `curves` maps `pwm1` to `pwm7` to a list of points:
+
+```nix
+{
+  pwm2 = [
+    { temp = 55; speed = 30; }   # °C and percent; the speed stays at 30% below 55 °C
+    { temp = 85; speed = 100; }  # rises evenly from the point before
+  ];
+}
+```
+
+  Which `pwm` belongs to which header differs by board, and some headers have no speed control. The last point also is the critical temperature of the chip. Check status via `journalctl -u fan-curves`, and the result with `sensors`.
+  Assertions: `hardware.useSensorDriver { driver = "nct6775"; }` must be imported; each curve needs two to four points with integers from `0` to `100`, where `temp` rises, `speed` does not fall, and the last `speed` is `100`.
+
 - `useFlatpak { persistPath ? null }`
   Enables Flatpak and persists `/var/lib/flatpak`.
 
@@ -867,5 +888,6 @@ Non-Nix assets read by their neighboring modules are also internal: `dank-linux/
 - `hyprland.keybinds.useAudioModeToggle` and `hyprland.keybinds.useGsrSaveReplay` bind commands installed by `services.pipewire.useAudioModes` and `services.useGpuScreenRecorder`; without those modules the keys do nothing.
 - `services.useT3Code` requires `services.useTailscale` unless `tailnetAccess = null`.
 - `services.useDeluge.webHost` only takes effect when `webAuthFile` is set.
+- `services.useFanCurves` requires `hardware.useSensorDriver { driver = "nct6775"; }` and only supports chips of that driver.
 - `hardware.useAmdGpu` does not enable `hardware.graphics`; import `hardware.useGraphics` alongside it.
 - `qt.theme.useRosePine`'s `kvantum*` arguments only take effect when `useOverlay = true`.

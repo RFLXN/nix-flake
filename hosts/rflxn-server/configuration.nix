@@ -56,6 +56,16 @@
       webAuthFile = "/persist/secrets/deluge-web.auth";
       webHost = "127.0.0.1";
     })
+    # pwm1 is the top case fan (CHA_FAN1) and pwm2 the CPU cooler (CPU_FAN1), both
+    # following the CPU temperature. The BIOS never goes below 50%. The bottom fan
+    # (CHA_FAN2) is not here: its header has no speed control.
+    (useFanCurves {
+      tempSource = "SMBUSMASTER 0";
+      curves = {
+        pwm1 = [ { temp = 55; speed = 30; } { temp = 65; speed = 40; } { temp = 75; speed = 60; } { temp = 85; speed = 100; } ];
+        pwm2 = [ { temp = 55; speed = 30; } { temp = 65; speed = 50; } { temp = 75; speed = 75; } { temp = 85; speed = 100; } ];
+      };
+    })
     (useSyncthing {
       serviceLevel = "system";
       webHost = "127.0.0.1";
@@ -121,6 +131,9 @@
     (useFirefox {})
     (useGit shared.git)
     (useNixIndex {})
+
+  ]) ++ (with modules.hardware; [
+    (useSensorDriver { driver = "nct6775"; })
 
   ]) ++ (with modules.desktop; [
     (defaultApps.useDefaultApps {})

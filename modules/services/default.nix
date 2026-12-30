@@ -5,6 +5,7 @@
   useDocker = import ./docker;
   useDeluge = import ./deluge;
   useEasyEffects = import ./easyeffects;
+  useFanCurves = import ./fan-curves;
   useFlatpak = import ./flatpak;
   useHeadlessGui = import ./headless-gui;
   useGpuScreenRecorder = import ./gpu-screen-recorder;

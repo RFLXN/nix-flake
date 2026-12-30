@@ -1,0 +1,13 @@
+{
+    "id": "workspaceApps",
+    "name": "Workspace Apps",
+    "description": "One Running Apps pill per workspace of a monitor",
+    "version": "1.0.0",
+    "author": "RFLXN",
+    "type": "widget",
+    "capabilities": ["dankbar-widget"],
+    "component": "./WorkspaceApps.qml",
+    "icon": "view_carousel",
+    "settings": "./WorkspaceAppsSettings.qml",
+    "permissions": ["settings_read", "settings_write"]
+}

@@ -26,6 +26,9 @@
   # Monitors can be changed in DMS; `monitors` of useHyprland is the starting point.
   enableDisplaySettings = true;
 
+  # Offers the "Workspace Apps" widget in the bar editor of DMS.
+  enableWorkspaceApps = true;
+
   settings = {
     # The DMS settings schema these keys belong to (settingsConfigVersion in its
     # SettingsData.qml). DMS converts older settings when it first reads them.
@@ -138,7 +141,7 @@
         ];
         centerWidgets = [
           {
-            id = "workspaceSwitcher";
+            id = "workspaceApps";
             enabled = true;
           }
           {
@@ -195,12 +198,8 @@
         showOnLastDisplay = false;
         leftWidgets = [
           {
-            id = "runningApps";
+            id = "workspaceApps";
             enabled = true;
-            runningAppsCompactMode = true;
-            runningAppsGroupByApp = false;
-            runningAppsCurrentWorkspace = true;
-            runningAppsCurrentMonitor = false;
           }
         ];
         centerWidgets = [ ];

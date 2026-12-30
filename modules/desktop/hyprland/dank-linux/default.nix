@@ -8,10 +8,15 @@
 # `enableDisplaySettings` lets the display page of DMS manage the monitors: it writes
 # ~/.config/hypr/dms/outputs.lua, and Hyprland then loads that file after the
 # `monitors` of useHyprland, which remain the starting point.
+#
+# `enableWorkspaceApps` installs our own bar widget (./plugins/workspaceApps): the
+# workspaces of one monitor, each drawn like a Running Apps widget of its own. Put
+# it on a bar in the DMS settings.
 {
   batteryChargeLimit ? null,
   clockAmPmBesideTime ? false,
   enableDisplaySettings ? false,
+  enableWorkspaceApps ? false,
   fixedSettings ? { },
   lockScreenPasswordField ? null,
   package ? null,
@@ -220,6 +225,19 @@ let
         cp "$source" "$out"
       '';
 
+  # DMS keeps the switch and the settings of every plugin in one file of its own,
+  # which stays writable. Turn our widget on when it is new there; whether it stays
+  # on is then up to DMS.
+  turnOnWorkspaceApps = pkgs.writeShellScript "dms-turn-on-workspace-apps" ''
+    file="$1"
+    mkdir -p "$(dirname "$file")"
+    [ -s "$file" ] || echo '{}' > "$file"
+    if ${lib.getExe pkgs.jq} -e 'type == "object" and (has("workspaceApps") | not)' "$file" > /dev/null; then
+      ${lib.getExe pkgs.jq} '.workspaceApps.enabled = true' "$file" > "$file.new"
+      mv "$file.new" "$file"
+    fi
+  '';
+
   # The settings that DMS lets a policy manage (lockSettingKeys in its
   # core/internal/clipolicy/clipolicy.go).
   policySettings = lib.getAttrs (lib.intersectLists (lib.attrNames allFixedSettings) [
@@ -286,6 +304,9 @@ in
       enable = true;
       package = dmsPackage;
       inherit session;
+      plugins = lib.optionalAttrs enableWorkspaceApps {
+        workspaceApps.src = ./plugins/workspaceApps;
+      };
       systemd = {
         enable = true;
       }
@@ -326,6 +347,12 @@ in
         run install -D -m 644 ${initialSettings} "$dmsSettings"
       fi
     '';
+
+    home.activation.dmsWorkspaceApps = lib.mkIf enableWorkspaceApps (
+      userConfig.lib.dag.entryAfter [ "linkGeneration" ] ''
+        run ${turnOnWorkspaceApps} "${userConfig.xdg.configHome}/dms/plugin_settings.json"
+      ''
+    );
 
     home.activation.dmsOutputs = lib.mkIf enableDisplaySettings (
       userConfig.lib.dag.entryAfter [ "linkGeneration" ] ''

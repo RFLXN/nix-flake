@@ -313,21 +313,6 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "discordlfgbot"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "#e76624",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
               "options": "muse"
             },
             "properties": [
@@ -440,21 +425,6 @@
                 "id": "color",
                 "value": {
                   "fixedColor": "#338ced",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "discordlfgbot"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "#e76624",
                   "mode": "fixed"
                 }
               }

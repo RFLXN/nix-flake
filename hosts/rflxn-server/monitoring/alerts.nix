@@ -9,15 +9,12 @@ let
     "dcbot-api-1"
     "dcbot-bot-1"
     "dcbot-web-1"
-    "discordlfgbot-be-1"
-    "discordlfgbot-discord-1"
     "muse"
     "xivmitm"
   ];
 
   # User services worth a message. Others come and go with development work.
   userServices = [
-    "daily-check.service"
     "t3code.service"
   ];
 in
